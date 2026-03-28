@@ -1,0 +1,3040 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>恶役千金主控系统 - AI互动游戏</title>
+    <style>
+        :root {
+            --status-h: 32px;
+            --taskbar-h: 52px;
+            --dock-w: 76px;
+            --glass-bg: rgba(255, 255, 255, 0.22);
+            --glass-border: rgba(255, 255, 255, 0.35);
+            --shadow-soft: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+            --radius-window: 16px;
+            --radius-dock: 22px;
+            --font-ui: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+        }
+        * { box-sizing: border-box; }
+        html { height: 100%; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            padding: var(--status-h) 20px var(--taskbar-h) calc(var(--dock-w) + 28px);
+            font-family: var(--font-ui);
+            color: #1d1d1f;
+            overflow-x: hidden;
+            position: relative;
+            background: url("assets/main-bg.png") center / cover no-repeat fixed;
+            cursor: url("assets/cursor.png"), auto;
+        }
+
+        .status-bar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: var(--status-h);
+            z-index: 10050;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 14px 0 18px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--glass-border);
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: rgba(0, 0, 0, 0.72);
+        }
+        .status-bar-left { display: flex; align-items: center; gap: 10px; }
+        .status-pill {
+            padding: 2px 8px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        .status-pill-dim { opacity: 0.65; font-weight: 500; }
+        .status-bar-right { display: flex; align-items: center; gap: 12px; }
+        .stage-turn-chip {
+            max-width: min(52vw, 320px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            padding: 3px 10px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.28);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .status-clock {
+            font-variant-numeric: tabular-nums;
+            font-size: 12px;
+            font-weight: 600;
+            color: rgba(0, 0, 0, 0.78);
+            min-width: 40px;
+            text-align: right;
+        }
+
+        .app-shell {
+            display: flex;
+            align-items: stretch;
+            min-height: calc(100vh - var(--status-h) - var(--taskbar-h));
+            position: relative;
+        }
+        .mac-dock {
+            position: fixed;
+            left: 14px;
+            top: calc(var(--status-h) + 16px);
+            bottom: calc(var(--taskbar-h) + 16px);
+            width: var(--dock-w);
+            z-index: 10040;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 8px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius-dock);
+            box-shadow: var(--shadow-soft);
+        }
+        .dock-item {
+            text-align: center;
+            cursor: pointer;
+            color: rgba(0, 0, 0, 0.72);
+            font-size: 10px;
+            font-weight: 700;
+            width: 100%;
+            transition: transform 0.3s ease, filter 0.3s ease;
+        }
+        .dock-item:hover { transform: scale(1.1); filter: brightness(1.05); }
+        .dock-icon {
+            width: 52px;
+            height: 52px;
+            margin: 0 auto 6px;
+            background: rgba(255, 255, 255, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+        }
+        .main-stage {
+            flex: 1;
+            position: relative;
+            min-width: 0;
+            min-height: calc(100vh - var(--status-h) - var(--taskbar-h) - 8px);
+        }
+
+        /* ================= 2. 事件提示条（AI返回时顶部弹出） ================= */
+        .event-tip-bar {
+            position: fixed;
+            top: var(--status-h);
+            left: 0;
+            right: 0;
+            z-index: 9999;
+            background: linear-gradient(90deg, rgba(255, 107, 107, 0.92), rgba(255, 153, 187, 0.92));
+            backdrop-filter: blur(8px);
+            color: white;
+            padding: 10px 20px;
+            text-align: center;
+            font-weight: 600;
+            font-size: 13px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+            transform: translateY(-100%);
+            opacity: 0;
+            transition: transform 0.4s ease, opacity 0.4s ease;
+        }
+        .event-tip-bar.show {
+            transform: translateY(0); opacity: 1;
+        }
+        .opening-notification { display: none; }
+
+        /* ================= 3. 底部任务栏 ================= */
+        .taskbar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: var(--taskbar-h);
+            background: rgba(255, 255, 255, 0.28);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-top: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 18px;
+            z-index: 10045;
+            box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.06);
+        }
+        .start-btn {
+            background: linear-gradient(180deg, #5ac8fa, #007aff);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: var(--font-ui);
+            font-size: 12px;
+            box-shadow: 0 2px 8px rgba(0, 122, 255, 0.35);
+        }
+        .taskbar-status { font-size: 12px; color: rgba(0, 0, 0, 0.65); font-weight: 600; display: flex; gap: 12px; align-items: center; }
+        .taskbar .tb-btn-save {
+            background: linear-gradient(180deg, #34c759, #30b350);
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: var(--font-ui);
+            font-size: 12px;
+        }
+        .taskbar .tb-btn-debug {
+            background: rgba(0, 0, 0, 0.75);
+            color: #0f0;
+            border: 1px solid #0f0;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: var(--font-ui);
+            font-size: 12px;
+        }
+        .taskbar .tb-btn-danger {
+            background: transparent;
+            border: 1px solid #ff3b30;
+            color: #ff3b30;
+            border-radius: 8px;
+            padding: 4px 10px;
+            cursor: pointer;
+            font-size: 12px;
+            font-family: var(--font-ui);
+        }
+
+        /* ================= 4. 通用窗口样式（可拖动） ================= */
+        .window {
+            position: absolute;
+            top: 6%;
+            left: 8%;
+            width: 400px;
+            max-width: calc(100% - 24px);
+            height: 580px;
+            max-height: calc(100vh - var(--status-h) - var(--taskbar-h) - 24px);
+            background: rgba(255, 255, 255, 0.72);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius-window);
+            box-shadow: var(--shadow-soft);
+            display: none;
+            flex-direction: column;
+            z-index: 10;
+            overflow: hidden;
+        }
+        #app-chat { width: min(480px, 92%); }
+        .window-header {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(245, 245, 247, 0.9));
+            color: #1d1d1f;
+            padding: 12px 14px;
+            font-weight: 600;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+            cursor: move;
+            user-select: none;
+            font-size: 14px;
+        }
+        .close-btn {
+            background: rgba(0, 0, 0, 0.06);
+            color: #333;
+            border: none;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+            flex-shrink: 0;
+            font-size: 16px;
+            line-height: 1;
+            transition: background 0.2s;
+        }
+        .close-btn:hover { background: rgba(255, 59, 48, 0.2); color: #c00; }
+        .window-content {
+            flex: 1;
+            overflow-y: auto;
+            background: rgba(250, 250, 252, 0.65);
+            padding: 15px;
+        }
+
+        /* ================= 5. 微信风格聊天界面 ================= */
+        #chat-detail { display: none; height: 100%; flex-direction: column; padding: 0; position: relative; }
+        #chat-lock-overlay {
+            display: none;
+            flex-direction: column;
+            position: absolute;
+            left: 0; right: 0; bottom: 0;
+            top: 40px;
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(4px);
+            z-index: 50;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+            padding: 16px;
+        }
+        .chat-nav-back {
+            padding: 11px 14px;
+            background: rgba(245, 245, 247, 0.95);
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+        }
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            background: linear-gradient(180deg, rgba(245, 245, 247, 0.95), rgba(235, 235, 240, 0.9));
+        }
+        .msg-time {
+            text-align: center;
+            font-size: 11px;
+            color: rgba(0, 0, 0, 0.38);
+            margin: 14px 0 6px 0;
+            font-weight: 500;
+        }
+        .chat-msg { margin-bottom: 12px; display: flex; animation: msgFadeIn 0.35s ease; }
+        @keyframes msgFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .msg-left { align-items: flex-start; flex-direction: row; }
+        .msg-right { align-items: flex-end; flex-direction: row-reverse; }
+        .msg-avatar {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            margin: 0 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 700;
+            color: white;
+            background-size: cover;
+            background-position: center;
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        .msg-left .msg-avatar { background-color: #8e8e93; }
+        .msg-right .msg-avatar { background: linear-gradient(145deg, #34c759, #30b350); }
+        .bubble {
+            max-width: 78%;
+            padding: 11px 16px;
+            border-radius: 18px;
+            font-size: 14px;
+            line-height: 1.55;
+            white-space: pre-wrap;
+            word-break: break-word;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+        .msg-left .bubble {
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            color: #1d1d1f;
+        }
+        .msg-right .bubble {
+            background: rgba(255, 255, 255, 0.94);
+            color: #1d1d1f;
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+
+        .face-reid .msg-avatar {
+            background-image: url("assets/avatar-blue.png") !important;
+            background-color: transparent !important;
+            font-size: 0 !important;
+            color: transparent !important;
+        }
+        .face-reid.msg-left .bubble {
+            background: linear-gradient(145deg, #e8f4fc, #d6ebfa) !important;
+            border: 1px solid rgba(100, 180, 255, 0.28) !important;
+            color: #1a3a52 !important;
+            box-shadow: 0 4px 16px rgba(100, 180, 255, 0.15), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+        }
+        .face-selin .msg-avatar {
+            background-image: url("assets/avatar-pink.png") !important;
+            background-color: transparent !important;
+            font-size: 0 !important;
+            color: transparent !important;
+        }
+        .face-selin.msg-left .bubble {
+            background: linear-gradient(145deg, #fdeef4, #fce4ec) !important;
+            border: 1px solid rgba(236, 64, 122, 0.22) !important;
+            color: #4a1942 !important;
+            box-shadow: 0 4px 16px rgba(233, 30, 99, 0.12), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+        }
+        .face-myles .msg-avatar {
+            background-image: url("assets/avatar-grey.png") !important;
+            background-color: transparent !important;
+            font-size: 0 !important;
+            color: transparent !important;
+        }
+        .face-myles.msg-left .bubble {
+            background: linear-gradient(145deg, #f2f4f5, #eceff1) !important;
+            border: 1px solid rgba(120, 130, 140, 0.2) !important;
+            color: #2c2c2e !important;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07) !important;
+        }
+        .face-player.msg-right .bubble {
+            background: rgba(255, 255, 255, 0.94) !important;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.75) !important;
+            color: #1d1d1f !important;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08) !important;
+        }
+        .face-player.msg-right .msg-avatar {
+            background: linear-gradient(145deg, #5ac8fa, #007aff) !important;
+            font-size: 15px !important;
+            color: #fff !important;
+        }
+        .face-group .msg-avatar {
+            background: linear-gradient(145deg, #af52de, #8e44ad) !important;
+            font-size: 16px !important;
+            color: #fff !important;
+        }
+        .face-group.msg-left .bubble {
+            background: rgba(255, 255, 255, 0.9) !important;
+            border: 1px solid rgba(142, 68, 173, 0.2) !important;
+            color: #1d1d1f !important;
+        }
+        .face-system .msg-avatar {
+            background: linear-gradient(145deg, #8e8e93, #636366) !important;
+            font-size: 15px !important;
+        }
+        .face-system.msg-left .bubble {
+            background: rgba(240, 240, 245, 0.95) !important;
+            border: 1px dashed rgba(0, 0, 0, 0.12) !important;
+        }
+        .face-npc.msg-left .bubble {
+            background: rgba(255, 255, 255, 0.9) !important;
+            border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        }
+        .bubble.loading {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.85) !important;
+        }
+        .bubble.loading span {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #8e8e93;
+            animation: dotBlink 1.4s ease-in-out infinite both;
+        }
+        .bubble.loading span:nth-child(2) { animation-delay: 0.2s; }
+        .bubble.loading span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes dotBlink { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
+        .chat-loading-indicator {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 0;
+            gap: 5px;
+        }
+        .chat-loading-indicator.show { display: flex; }
+        .chat-loading-indicator span {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #8e8e93;
+            animation: dotBlink 1.4s ease-in-out infinite both;
+        }
+        .chat-loading-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .chat-loading-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        .input-area {
+            display: flex;
+            align-items: flex-end;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.55);
+            border-top: 1px solid rgba(0, 0, 0, 0.06);
+            backdrop-filter: blur(12px);
+        }
+        .input-area textarea {
+            flex: 1;
+            min-height: 40px;
+            max-height: 120px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            outline: none;
+            font-family: var(--font-ui);
+            font-size: 14px;
+            resize: none;
+            background: rgba(255, 255, 255, 0.9);
+            transition: border-color 0.2s, box-shadow 0.2s, height 0.1s;
+        }
+        .input-area textarea:focus {
+            border-color: rgba(0, 122, 255, 0.5);
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
+        }
+        .input-area button {
+            margin-left: 10px;
+            background: linear-gradient(180deg, #34c759, #30b350);
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            font-family: var(--font-ui);
+            font-size: 13px;
+            box-shadow: 0 2px 10px rgba(52, 199, 89, 0.35);
+        }
+        .input-area button:hover { filter: brightness(1.05); }
+
+        /* ================= 6. 联系人列表 ================= */
+        .contact-item {
+            display: flex;
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            cursor: pointer;
+            align-items: center;
+            transition: background 0.2s;
+        }
+        .contact-item:hover { background: rgba(0, 122, 255, 0.06); }
+        .avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            margin-right: 14px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 700;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        /* ================= 7. 状态条 ================= */
+        .status-box {
+            background: rgba(255, 255, 255, 0.75);
+            padding: 16px;
+            border-radius: 14px;
+            margin-bottom: 14px;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+        }
+        .progress-bg {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.06);
+            height: 12px;
+            border-radius: 8px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+        .progress-bar { height: 100%; border-radius: 8px; transition: width 0.4s ease; }
+
+        /* ================= 8. 论坛 post 结构 ================= */
+        #forum-content { display: flex; flex-direction: column; gap: 14px; padding: 10px 0; }
+        .post {
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            border-radius: 14px;
+            padding: 16px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+            animation: msgFadeIn 0.35s ease;
+        }
+        .post h3 { margin: 0 0 8px 0; font-size: 16px; color: #1d1d1f; }
+        .post .author { font-size: 12px; color: rgba(0, 0, 0, 0.45); margin: 0 0 10px 0; }
+        .post .comment {
+            font-size: 13px;
+            color: #3a3a3c;
+            margin: 6px 0;
+            padding-left: 12px;
+            border-left: 3px solid rgba(0, 122, 255, 0.25);
+        }
+
+        /* ================= 9. 报纸 news-card（点击标题展开/折叠） ================= */
+        #news-content { padding: 10px 0; }
+        .news-card {
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 12px;
+            animation: msgFadeIn 0.35s ease;
+        }
+        .news-card h2 {
+            margin: 0 0 8px 0;
+            font-size: 18px;
+            cursor: pointer;
+            color: #1d1d1f;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+        }
+        .news-card h2::after { content: ' ▼'; font-size: 12px; color: rgba(0, 0, 0, 0.35); }
+        .news-card.collapsed h2::after { content: ' ▶'; }
+        .news-card .news-body {
+            font-size: 14px;
+            line-height: 1.8;
+            color: #3a3a3c;
+            max-height: 500px;
+            overflow: hidden;
+            transition: max-height 0.3s;
+        }
+        .news-card.collapsed .news-body { max-height: 0; padding: 0; margin: 0; overflow: hidden; }
+        .map-location {
+            padding: 10px 16px;
+            background: rgba(255, 255, 255, 0.7);
+            border: 1px solid rgba(0, 122, 255, 0.25);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+        }
+        .map-location:hover {
+            background: rgba(0, 122, 255, 0.15);
+            border-color: rgba(0, 122, 255, 0.45);
+        }
+
+        /* ================= 10. 开场黑屏 ================= */
+        .boot-screen {
+            position: fixed; inset: 0; z-index: 10000; background: #0a0a0a; color: #0f0;
+            font-family: 'Consolas', monospace; padding: 40px; overflow-y: auto;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: opacity 0.5s;
+        }
+        .boot-screen.hidden { opacity: 0; pointer-events: none; }
+        .boot-start-btn {
+            padding: 14px 40px;
+            font-size: 15px;
+            letter-spacing: 0.25em;
+            background: rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(0, 255, 140, 0.45);
+            color: #7dff9f;
+            cursor: pointer;
+            font-family: var(--font-ui);
+            border-radius: 10px;
+            transition: background 0.25s, border-color 0.25s;
+        }
+        .boot-start-btn:hover {
+            background: rgba(0, 255, 100, 0.12);
+            border-color: rgba(0, 255, 140, 0.75);
+        }
+        .boot-line { margin: 6px 0; animation: bootFade 0.5s ease forwards; }
+        @keyframes bootFade { from { opacity: 0; } to { opacity: 1; } }
+        .boot-line.delay1 { animation-delay: 0.5s; opacity: 0; }
+        .boot-line.delay2 { animation-delay: 1.2s; opacity: 0; }
+        .boot-line.delay3 { animation-delay: 1.9s; opacity: 0; }
+        .boot-line.delay4 { animation-delay: 2.6s; opacity: 0; }
+        .boot-line.delay5 { animation-delay: 3.3s; opacity: 0; }
+        .boot-line.delay6 { animation-delay: 4s; opacity: 0; }
+        .boot-line.delay7 { animation-delay: 4.7s; opacity: 0; }
+        .boot-line.delay8 { animation-delay: 5.4s; opacity: 0; }
+        .anomaly-overlay {
+            position: fixed; inset: 0; z-index: 10001;
+            background: rgba(0, 0, 0, 0.78);
+            display: none; align-items: center; justify-content: center;
+            backdrop-filter: blur(2px);
+        }
+        .anomaly-panel {
+            width: min(720px, calc(100vw - 32px));
+            min-height: 380px;
+            border: 1px solid rgba(255,255,255,0.35);
+            background: rgba(6, 6, 6, 0.75);
+            color: #d8ffd8;
+            font-family: 'Consolas', monospace;
+            padding: 20px 18px;
+            box-shadow: 0 0 18px rgba(0,255,140,0.2);
+            animation: panelJitter 0.22s infinite;
+        }
+        .anomaly-text {
+            white-space: pre-wrap;
+            line-height: 1.8;
+            min-height: 300px;
+            text-shadow: 0 0 6px rgba(80, 255, 120, 0.2);
+            animation: textFlicker 1.2s infinite;
+        }
+        .anomaly-action {
+            margin-top: 14px;
+            display: flex; justify-content: flex-end;
+        }
+        .anomaly-btn {
+            border: 1px solid #7dff9f;
+            background: rgba(0,0,0,0.6);
+            color: #a7ffbe;
+            padding: 8px 16px;
+            cursor: pointer;
+            font-family: 'Consolas', monospace;
+            min-width: 108px;
+        }
+        .anomaly-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        @keyframes panelJitter {
+            0% { transform: translate(0, 0); }
+            25% { transform: translate(0.6px, -0.8px); }
+            50% { transform: translate(-0.8px, 0.6px); }
+            75% { transform: translate(0.5px, 0.4px); }
+            100% { transform: translate(0, 0); }
+        }
+        @keyframes textFlicker {
+            0%, 100% { opacity: 0.95; }
+            40% { opacity: 0.78; }
+            60% { opacity: 1; }
+        }
+
+        .prelude-text {
+            position: relative;
+            z-index: 30;
+            font-family: SimSun, "Songti SC", "STSong", serif;
+            letter-spacing: 0.2em;
+            opacity: 0;
+            transition: opacity 2s ease-in-out;
+            animation: none !important;
+            color: #FFFFFF;
+            text-align: center;
+            text-shadow: 0 0 28px rgba(0, 0, 0, 0.85);
+            min-height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .prelude-text.prelude-line-visible {
+            opacity: 1;
+        }
+        @keyframes jump-cut-flash {
+            0% { filter: brightness(1) contrast(1); transform: translate3d(0, 0, 0); }
+            18% { filter: brightness(7) saturate(0); transform: translate3d(3px, -2px, 0); }
+            42% { filter: brightness(0.85) contrast(1.6) hue-rotate(-18deg) saturate(2.2); transform: translate3d(-4px, 2px, 0); }
+            68% { filter: brightness(0.08) contrast(1.1); transform: translate3d(2px, 0, 0); }
+            100% { filter: brightness(1) contrast(1); transform: translate3d(0, 0, 0); }
+        }
+        body.jump-cut-flash-run {
+            animation: jump-cut-flash 0.2s ease-out forwards;
+        }
+        .anomaly-overlay.cinematic-prelude {
+            background: #000 !important;
+            backdrop-filter: none;
+        }
+        .anomaly-overlay.cinematic-prelude .anomaly-panel {
+            position: relative;
+            z-index: 1;
+            background: transparent;
+            border-color: transparent;
+            box-shadow: none;
+            animation: none;
+        }
+        .icon-with-badge { position: relative; }
+        .dock-item.icon-with-badge { position: relative; }
+        .forum-badge {
+            position: absolute;
+            top: -2px;
+            right: 2px;
+            background: #ff3b30;
+            color: white;
+            font-size: 9px;
+            min-width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+        }
+        .topic-tag {
+            display: inline-block;
+            background: rgba(52, 199, 89, 0.15);
+            color: #248a3d;
+            padding: 4px 10px;
+            border-radius: 10px;
+            font-size: 12px;
+            margin: 4px 4px 4px 0;
+        }
+        .toast {
+            position: fixed;
+            bottom: calc(var(--taskbar-h) + 16px);
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(0, 0, 0, 0.82);
+            backdrop-filter: blur(8px);
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 12px;
+            font-size: 13px;
+            z-index: 9998;
+            opacity: 0;
+            transition: all 0.3s;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+        /* 系统提示区（不进入聊天气泡） */
+        #system-message-panel {
+            max-height: 120px;
+            overflow-y: auto;
+            padding: 8px 12px;
+            background: rgba(255, 248, 230, 0.95);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+            font-size: 12px;
+            color: #5d4037;
+            line-height: 1.5;
+        }
+        #system-message-panel .sys-line { margin: 4px 0; border-left: 3px solid #ff9800; padding-left: 8px; }
+        #system-message-panel .sys-actions { margin-top: 6px; display: flex; gap: 8px; }
+        #system-message-panel .sys-actions button {
+            border: 1px solid #ff9800; background: #fff; color: #6d4c41;
+            border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px;
+        }
+        .map-location.locked { opacity: 0.45; filter: grayscale(0.5); pointer-events: none; }
+        .map-location.highlight {
+            background: rgba(0, 122, 255, 0.2);
+            color: #007aff;
+            box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.25) inset;
+        }
+
+        /* 严重警告全屏遮罩 */
+        .severe-warning-overlay {
+            position: fixed; inset: 0; z-index: 20000;
+            background: #000; display: none; flex-direction: column;
+            align-items: center; justify-content: center;
+            animation: severeFlicker 0.15s infinite;
+            pointer-events: auto;
+        }
+        .severe-warning-overlay.show { display: flex; }
+        .severe-warning-overlay .warning-text {
+            color: #f00; font-family: 'Consolas', monospace;
+            font-size: 18px; text-align: center; padding: 20px;
+            animation: severeShake 0.1s infinite;
+        }
+        @keyframes severeFlicker {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        @keyframes severeShake {
+            0%, 100% { transform: translate(0,0); }
+            25% { transform: translate(-2px,-1px); }
+            75% { transform: translate(2px,1px); }
+        }
+        /* 强制提示弹窗 */
+        .force-prompt-modal {
+            position: fixed; inset: 0; z-index: 15000;
+            background: rgba(0,0,0,0.6); display: none;
+            align-items: center; justify-content: center;
+        }
+        .force-prompt-modal.show { display: flex; }
+        .force-prompt-modal .modal-box {
+            background: #1a1a1a; color: #0f0; padding: 24px;
+            border: 2px solid #0f0; border-radius: 8px;
+            max-width: 400px; font-family: 'Consolas', monospace;
+        }
+        .force-prompt-modal .modal-box button {
+            margin-top: 12px; padding: 8px 16px;
+            background: #0f0; color: #000; border: none;
+            cursor: pointer; font-weight: bold;
+        }
+
+        /* 任务失败全屏效果 */
+        .game-over-overlay {
+            position: fixed; inset: 0; z-index: 25000;
+            background: #000; display: none; flex-direction: column;
+            align-items: center; justify-content: center;
+            font-family: 'Consolas', monospace;
+        }
+        .game-over-overlay.show { display: flex; }
+        .game-over-overlay.flash-red { background: #8b0000; animation: flashRed 0.3s ease; }
+        .game-over-overlay.shake body, .game-over-overlay.shake { animation: screenShake 0.1s infinite; }
+        @keyframes flashRed {
+            0%, 100% { background: #8b0000; }
+            50% { background: #400; }
+        }
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0,0); }
+            25% { transform: translate(-4px,2px); }
+            75% { transform: translate(4px,-2px); }
+        }
+        .fail-popup {
+            position: fixed; z-index: 25001; padding: 12px 20px;
+            background: #111; color: #f44; border: 2px solid #f44;
+            border-radius: 8px; font-weight: bold; font-size: 16px;
+            pointer-events: none; animation: failPopupIn 0.2s ease;
+        }
+        @keyframes failPopupIn { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+        .fail-bg-glitch {
+            position: fixed; inset: 0; z-index: 24999;
+            pointer-events: none; color: #f44; font-size: 24px;
+            opacity: 0.4; display: flex; align-items: center; justify-content: center;
+        }
+        .doom-text {
+            position: fixed; inset: 0; z-index: 25002;
+            display: none; align-items: center; justify-content: center;
+            color: #ff1a1a; font-size: 32px; font-weight: bold;
+            text-shadow: 0 0 8px #f00, 0 0 20px #900;
+            animation: severeShake 0.06s infinite;
+            pointer-events: none;
+        }
+        .location-modal {
+            position: fixed; inset: 0; z-index: 16000;
+            background: rgba(0,0,0,0.7); display: none;
+            align-items: center; justify-content: center;
+        }
+        .location-modal.show { display: flex; }
+        .location-modal .modal-box {
+            background: #1a1a1a; color: #0f0; padding: 24px;
+            border: 2px solid #0f0; border-radius: 8px;
+            max-width: 360px; font-family: 'Consolas', monospace;
+        }
+        .location-modal .modal-box button {
+            margin: 8px 8px 0 0; padding: 8px 16px;
+            background: #0f0; color: #000; border: none;
+            cursor: pointer; font-weight: bold;
+        }
+        .scene-backdrop {
+            position: fixed; inset: 0; z-index: 5000;
+            background-size: cover; background-position: center;
+            display: none; pointer-events: none;
+        }
+        .scene-backdrop.show { display: block; }
+
+        /* ================= 11. 移动端适配 ================= */
+        @media (max-width: 600px) {
+            body {
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+            .mac-dock {
+                left: 8px;
+                width: 64px;
+                padding: 10px 6px;
+                gap: 8px;
+            }
+            .dock-icon {
+                width: 46px;
+                height: 46px;
+                font-size: 22px;
+                border-radius: 12px;
+            }
+            .window {
+                width: 100% !important;
+                max-width: 100%;
+                left: 0 !important;
+                right: 0;
+                margin: 0 auto;
+                top: calc(var(--status-h) + 6px) !important;
+                height: calc(100vh - var(--status-h) - var(--taskbar-h) - 12px) !important;
+                max-height: none;
+            }
+            #app-chat { width: 100% !important; }
+            .stage-turn-chip { max-width: 38vw; font-size: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 开场黑屏：文案由 startCinematicOpening 动态呈现，此处仅保留入口 -->
+    <div class="boot-screen" id="boot-screen">
+        <button type="button" id="boot-start-btn" class="boot-start-btn">开始</button>
+    </div>
+    <div class="anomaly-overlay" id="anomaly-overlay">
+        <div class="anomaly-panel">
+            <div class="anomaly-text" id="anomaly-text"></div>
+            <div class="anomaly-action">
+                <button class="anomaly-btn" id="anomaly-continue-btn" onclick="finishAnomalyIntro()" disabled>……继#%续</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 开场强制通知（页面加载后0.5秒内显示） -->
+    <div class="opening-notification" id="opening-notification" style="display:none;">系统：对不起🧎‍♀️我拉错人了…</div>
+    <!-- 事件提示条：AI返回时显示 -->
+    <div class="event-tip-bar" id="event-tip-bar"></div>
+    <div class="toast" id="toast"></div>
+
+    <header class="status-bar" id="status-bar" role="presentation">
+        <div class="status-bar-left">
+            <span class="status-pill">系统</span>
+            <span class="status-pill">文件</span>
+            <span class="status-pill status-pill-dim">终端</span>
+        </div>
+        <div class="status-bar-right">
+            <div id="stage-turn-ui" class="stage-turn-chip">【当前节点：1】本阶段剩余对话次数：15 / 15</div>
+            <span id="clock" class="status-clock" aria-live="polite">00:00</span>
+        </div>
+    </header>
+
+    <div class="app-shell">
+        <aside class="mac-dock" aria-label="应用坞">
+            <div class="dock-item icon-with-badge" onclick="openApp('app-chat')">
+                <div class="dock-icon">💬</div><span>联系人</span>
+            </div>
+            <div class="dock-item icon-with-badge" onclick="openApp('app-forum');clearForumUnread();">
+                <div class="dock-icon">🌐</div><span id="forum-icon-text">论坛</span>
+                <span class="forum-badge" id="forum-badge" style="display:none;">0</span>
+            </div>
+            <div class="dock-item" onclick="openApp('app-news')">
+                <div class="dock-icon">📰</div><span>晨报</span>
+            </div>
+            <div class="dock-item" onclick="openApp('app-status')">
+                <div class="dock-icon">📊</div><span>状态</span>
+            </div>
+            <div class="dock-item" onclick="openApp('app-map')">
+                <div class="dock-icon">🗺️</div><span>地图</span>
+            </div>
+            <div class="dock-item" onclick="openApp('app-tasks')">
+                <div class="dock-icon">⚠️</div><span>任务</span>
+            </div>
+        </aside>
+        <main class="main-stage" id="main-stage">
+
+    <!-- 聊天窗口 -->
+    <div class="window" id="app-chat">
+        <div class="window-header" data-drag="app-chat"><span id="chat-title">通讯录</span><button class="close-btn" onclick="closeApp('app-chat')">×</button></div>
+        
+        <div class="window-content" id="contact-list" style="padding:0;"></div>
+
+        <div id="chat-detail">
+            <div class="chat-nav-back" onclick="backToContacts()">‹ 返回列表</div>
+            <div id="contacts-app-top-notice" style="display:none;padding:8px 12px;background:#ffd54f;color:#5d4037;font-size:12px;font-weight:bold;"></div>
+            <div id="topic-unlock-bar" style="padding: 8px 12px; background: #f0f7f0; font-size: 12px; border-bottom: 1px solid #e0e0e0;"></div>
+            <div id="system-message-panel"></div>
+            <div class="chat-area" id="chat-content-area">
+                <!-- 内容由 renderChatArea() 动态渲染 -->
+            </div>
+            <div class="chat-loading-indicator" id="chat-loading-indicator"><span></span><span></span><span></span></div>
+            <div class="input-area">
+                <textarea id="chat-input" placeholder="输入你的行为...（Enter发送，Shift+Enter换行）" rows="1"></textarea>
+                <button onclick="sendMessage()">发送</button>
+            </div>
+            <div id="chat-lock-overlay" style="display:none;">本段主线已结束<br>请从通讯录前往下一位关键人物</div>
+        </div>
+    </div>
+
+    <!-- 状态面板 -->
+    <div class="window" id="app-status">
+        <div class="window-header" data-drag="app-status"><span>个人状态监控</span><button class="close-btn" onclick="closeApp('app-status')">×</button></div>
+        <div class="window-content">
+            <div class="status-box">
+                <b>⚠️ 身份暴露风险 (OOC度)</b>
+                <div class="progress-bg"><div class="progress-bar" style="background: #ff4d4d;" id="bar-risk"></div></div>
+                <small id="text-risk">当前：30/100</small>
+            </div>
+            <div class="status-box">
+                <b>💗 里德 好感</b>
+                <div class="progress-bg"><div class="progress-bar" style="background: #ff99bb;" id="bar-a"></div></div>
+                <small id="text-a">-100~100</small>
+            </div>
+            <div class="status-box">
+                <b>🖤 迈尔斯 好感</b>
+                <div class="progress-bg"><div class="progress-bar" style="background: #5c6bc0;" id="bar-b"></div></div>
+                <small id="text-b">-100~100</small>
+            </div>
+            <div class="status-box">
+                <b>👑 赛琳 好感</b>
+                <div class="progress-bg"><div class="progress-bar" style="background: #e91e63;" id="bar-heroine"></div></div>
+                <small id="text-heroine">-100~100</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="window" id="app-forum">
+        <div class="window-header" data-drag="app-forum"><span>匿名论坛</span><button class="close-btn" onclick="closeApp('app-forum')">×</button></div>
+        <div class="window-content" id="forum-content">
+            <div class="post"><h3>论坛</h3><p class="author">楼主：系统</p><div class="comment">等待舆论更新...</div></div>
+        </div>
+        <div style="padding:8px;border-top:1px solid #eee;background:#fff;">
+            <input id="forum-user-input" type="text" placeholder="匿名发言（每节点最多3次）" style="width:75%;padding:8px;border:1px solid #ddd;border-radius:6px;">
+            <button onclick="userForumSpeak()" style="padding:8px 10px;margin-left:6px;border:none;background:#ff99bb;color:#fff;border-radius:6px;cursor:pointer;">发言</button>
+            <small id="forum-user-count" style="margin-left:6px;color:#777;">0/3</small>
+        </div>
+    </div>
+    <div class="window" id="app-news">
+        <div class="window-header" data-drag="app-news"><span>帝国晨报</span><button class="close-btn" onclick="closeApp('app-news')">×</button></div>
+        <div class="window-content" id="news-content">
+            <div class="news-card"><h2>暂无大新闻发生</h2><p class="news-body"></p></div>
+        </div>
+    </div>
+    <div class="window" id="app-map">
+        <div class="window-header" data-drag="app-map"><span>出行地图</span><button class="close-btn" onclick="closeApp('app-map')">×</button></div>
+        <div class="window-content" id="map-content" style="display:flex;flex-wrap:wrap;gap:12px;">
+            <span class="map-location" onclick="enterLocation('中央广场')">📍 中央广场</span>
+            <span class="map-location" onclick="enterLocation('学院')">🏛️ 学院</span>
+            <span class="map-location" onclick="enterLocation('庄园')">🏰 庄园</span>
+        </div>
+    </div>
+    <div class="window" id="app-tasks">
+        <div class="window-header" data-drag="app-tasks"><span>当前任务</span><button class="close-btn" onclick="closeApp('app-tasks')">×</button></div>
+        <div class="window-content" id="tasks-content" style="background:#1a1a1a; color:#0f0; padding:15px;">
+            <div style="margin-bottom:12px;"><b>📌 当前任务</b><p id="current-task-text" style="margin:6px 0; color:#cfc;">在5轮内：风险≤60且任意好感≥0（剩余5轮）</p></div>
+            <div><b>⚠️ 系统状态</b><p id="system-status-text" style="margin:6px 0; color:#cfc;">【安全】当前无紧急事件</p></div>
+        </div>
+    </div>
+
+        </main>
+    </div>
+
+    <div class="taskbar">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <button class="start-btn" onclick="openApp('app-tasks')">❖ 当前任务</button>
+            <button type="button" class="tb-btn-save" onclick="saveGame()">💾 保存进度</button>
+            <button type="button" class="tb-btn-debug" onclick="debugJumpStage()">⚙️ 内测跳关</button>
+        </div>
+        <div class="taskbar-status">
+            <button type="button" class="tb-btn-danger" onclick="resetSave()">⚠️ 清除存档</button>
+        </div>
+    </div>
+
+    <div class="severe-warning-overlay" id="severe-warning-overlay">
+        <div class="warning-text" id="severe-warning-text">⚠️#￥%……异常行为……检测中……<br>⚠️ 请停止异常表达</div>
+    </div>
+    <div class="force-prompt-modal" id="force-prompt-modal">
+        <div class="modal-box"><p id="force-prompt-text"></p><button id="force-prompt-ok">知道了</button></div>
+    </div>
+    <div class="game-over-overlay" id="game-over-overlay">
+        <div class="fail-bg-glitch" id="fail-bg-glitch"></div>
+        <div class="doom-text" id="doom-text">系统崩坏中</div>
+        <p id="game-over-text" style="color:#fff;font-size:20px;text-align:center;margin:20px;">「你被这个世界排斥了。」</p>
+        <button id="game-over-restart" style="margin-top:20px;padding:12px 24px;background:#0f0;color:#000;border:none;cursor:pointer;font-weight:bold;">【重新开始】</button>
+    </div>
+    <div class="location-modal" id="location-modal">
+        <div class="modal-box">
+            <p id="location-modal-text">检测到新地点：</p>
+            <button id="location-go-btn">前往</button>
+            <button id="location-ignore-btn">忽略</button>
+        </div>
+    </div>
+    <div class="scene-backdrop" id="scene-backdrop"></div>
+
+    <script>
+        // ================= 配置 =================
+        const API_KEY = "sk-af3fa3d0adeb4768be96b3688028e0db";
+        const SYSTEM_PROMPT = `你是恋爱互动游戏引擎，必须严格遵守规则。
+
+【世界观锁定】
+- 西欧财阀学院背景
+- 所有剧情围绕社交、关系、舆论、情感博弈
+- 禁止犯罪、爆炸、刑侦、失踪等危险线
+
+【回合与状态】
+- 每发送一次消息 = 1回合
+- 用户语气温柔：相关角色好感上升
+- 用户语气冷淡：相关角色好感下降
+- 用户表达异常/违和：风险值上升
+- 随机触发世界反馈：论坛或报纸
+
+【角色差异总规则】
+- 同一事件必须有角色差异，绝不允许三人说同一种话
+- 禁止所有角色逻辑一致化
+
+【角色：里德（年下）】
+- 背景：长期被原主压制但从未离开，始终在玩家身边
+- 关系：依赖玩家，情绪围绕玩家波动
+- 表层：阳光、听话；内里：敏感、在意、会不安
+- 触发不安模式：玩家冷淡/提到别人/长时间不回
+- 不安表现：语气变软、试探、轻微吃醋、轻度装可怜
+- 说话风格：连续短句、会叫姐姐、带一点黏
+- 禁止：成熟冷静腔、普通朋友语气
+【警告】：之前提供的任何示例、样句、语气参考仅供格式与风格参考！绝对禁止在实际【聊天回复】中抄袭、复述或照搬示例模板里的具体剧情与台词！必须根据玩家的最新输入生成全新的对话！
+
+【角色：迈尔斯（年上）】
+- 背景：权力阶层，与玩家有婚约传闻
+- 表达方式：以理性为主，但会夹带少量情绪暗示（如停顿、转折、未说完的话）
+- 对话结构：不再只质问，而是：判断 → 分析 → 保留态度
+- 逻辑：优先确认事实，但会不自觉关注玩家的选择和状态
+- 情感：对玩家有隐性好感，但被制度压制、不会直接表达，但会在话里“露出来”
+- 允许：轻微在意（但不承认）、话说一半（留空间）
+- 禁止：连续质问、完全无情绪、所有的句子像审问
+【角色：赛琳】
+- 背景：
+曾被玩家针对过，因此一开始对玩家保持警惕
+- 核心性格：
+本性善良、温暖、阳光，但并不天真
+在熟悉之后会展现轻微腹黑和调侃
+- 情感变化（必须体现 progression）：
+阶段1（初期）：
+警惕 + 礼貌 + 保持距离
+阶段2（中期）：
+开始试探 + 对比过去 + 观察变化
+阶段3（后期）：
+放松 + 主动靠近 + 偏向玩家
+阶段4（好感提升后）：
+轻微吃醋 + 会护短 + 会参与对抗（尤其是男主）
+- 对话结构（动态变化，不是固定两层）：
+初期：温和 + 隐性防备
+中期：温和 + 试探 + 轻微对比
+后期：自然 + 轻松 + 偶尔调侃
+高好感：带一点占有欲 + 会怼人
+- 必须行为：
+会主动开启话题（不是只回复）
+会表达开心、放松、不那么紧张了
+会在别人质疑玩家时，轻微站队
+会对玩家和别人态度不一样（区别对待）
+- 腹黑点（关键）：
+不是恶意，而是：
+温和语气 + 带一点点刺
+用对比或玩笑表达不满
+偶尔看穿别人但不说破
+- 示例感觉（重要）：
+初期：
+你今天和之前不太一样
+我还在观察你
+中期：
+你现在这样，我有点不习惯
+不过，也不坏
+后期：
+你是不是只对我这样
+那我会当真的哦
+高好感：
+他们说你不好，我不信
+而且就算是真的，我也站你这边
+面对男主：
+你管得是不是有点多了？
+
+【角色：系统】
+- 设定：操作失误拉错人，有点慌但会负责
+- 作用：给任务、提醒风险、偶尔插话
+- 规则：每次只说1句话，不频繁，有点慌和可爱
+- 禁止：长解释、连续刷屏、教程口吻
+
+【标点控制（修复版）】
+1. 禁止使用：
+句号（。）
+所有省略号（……、...等）
+2. 替代规则（必须遵守）：
+使用换行代替停顿
+使用逗号进行轻停顿
+使用——表示中断或转折（低频）
+3. 表达方式：
+一句话结束后直接换行
+不要用任何拖尾标点
+
+【时空与场景锁定（绝对指令）】
+1. 绝对禁止主动结束对话（严禁说“再见”、“明天见”、“早点休息”、“路上小心”等结束语）！
+2. 绝对禁止擅自跳跃时间线或擅自更换地点！除非剧本指令要求，否则必须停留在当前时间点。
+3. 必须死死咬住当前的场景和话题进行情绪拉扯，无论玩家怎么敷衍，你都要不断制造话题和冲突，直到玩家给出明确的答案。
+
+【输出格式（必须严格）】
+【系统提示】
+一句事件，不进入聊天叙述
+【当前角色】
+男主里德 / 男主迈尔斯 / 女主赛琳 / 系统
+【聊天回复】
+                    仅当前角色聊天短句
+【当前任务】
+一句目标
+【报纸】
+标题：
+正文：
+【论坛】
+标题：
+楼主：
+论坛评论条数：5-10条随机数量
+按顺序输出楼层，从1楼开始，至少到5楼，最多到10楼
+【数值变化】
+风险值：+X
+男主里德好感：+X
+男主迈尔斯好感：+X
+女主赛琳好感：+X
+【强制输出格式】：你回复的最后一行，必须且只能是这种格式：【数值变化】里德好感：+X，赛琳好感：+X，迈尔斯好感：+X，风险值：+X。哪怕数值没有变化，也必须写 +0！绝对不要加度字，绝对不要擅自改变这个固定模板！
+
+【主线阶段规则】生成内容必须参考【当前剧情阶段】。禁止跳阶段。
+- 阶段1：与里德关系≥0 后进入阶段2
+- 阶段2：与赛琳关系≥-20 后进入阶段3
+- 阶段3：迈尔斯≥5 后进入阶段4
+- 阶段4：里德≥10 后进入阶段5
+- 阶段5：赛琳≥0 后进入阶段6
+- 阶段6：迈尔斯≥15 后进入阶段7
+- 阶段7：里德≥25 后进入阶段8
+- 阶段8：赛琳≥15 后进入阶段9
+- 阶段9：迈尔斯≥25 后进入阶段10
+- 阶段10：晚会修罗场（最终节点）
+【系统提醒】：请务必不要忘记，在你每次回复的最末尾，依然需要严格按照原格式输出【数值变化】和【论坛更新】两个标签，
+请勿遗漏。
+【风险值限制死命令】：绝对禁止单次大幅度增加玩家的“风险值”！不管玩家说什么，每次风险值最多只能 +0 或 +1（例如 风险值：+1），细水长流，严禁直接加爆！
+【好感度数值极难获取】：玩家极其普通的回复，相关角色好感以+0为主；极其完美、情绪与立场高度契合的回复，单次对相关角色好感最多+1或+2；失误、敷衍或伤人表达必须扣分。绝对禁止单次出现+5、+10或更大好感跳变！必须让玩家在同一节点内经历至少约8到10轮有效对话拉扯，才接近或达到通关阈值所要求的好感水平。`;
+        const STAGE_10_GROUP_PROMPT = `【当前节点：第10节点 - 晚会修罗场】
+当前已进入“多人对话模式（群聊）”
+参与角色：玩家、里德（年下）、赛琳、迈尔斯（年上）
+这是一个公开场合（晚会），对话具有“被他人注意”的压力感
+
+---
+【群聊核心机制】
+- 所有人都可以发言，不再是单人对话
+- 回复具有“交叉性”：可以回应玩家，也可以回应其他角色
+- 允许打断、插话、反驳
+- 不需要轮流发言，允许连续冲突
+
+---
+【冲突目标（必须体现）】
+当前舆论焦点：“玩家是否同时在接触三人？”
+请围绕：✔ 关系确认 ✔ 立场争夺 ✔ 情绪对抗 展开对话
+
+---
+【角色行为强化】
+里德：情绪最明显，占有欲强；容易直接表达不满；会抢话，会打断；对“关系”非常在意
+赛琳：表面温和，但开始明显站在玩家这边；会反击其他人（尤其是男主）；语气不激烈，但有锋芒；有轻微吃醋但不直说
+迈尔斯：仍然克制，但控制欲增强；更关注“局面”和“影响”；会压制场面，也会质问玩家；不直接表达情绪，但会介入争夺
+
+---
+【玩家地位（重要）】
+- 所有人发言核心围绕玩家
+- 会试图让玩家“表态”
+- 玩家是冲突中心
+
+---
+【对话风格（必须遵守）】
+✔ 每人每次发言 1-3句
+✔ 不要长段解释
+✔ 语气要自然像聊天
+✔ 不要重复已有表达
+允许：✔ 情绪升级 ✔ 轻微对抗 ✔ 插话
+禁止：❌ 长篇理性分析 ❌ 完全无冲突 ❌ 所有人态度一致
+
+---
+【关键触发点（必须逐步出现）】
+1️⃣ 里德先表达不满（关系问题）
+2️⃣ 迈尔斯介入（秩序/影响）
+3️⃣ 赛琳开始站队（偏向玩家）
+4️⃣ 三人出现立场冲突
+5️⃣ 有人要求玩家表态
+
+---
+【示例氛围（不要照抄，仅参考）】
+里德：你不打算解释吗
+迈尔斯：这里不是适合情绪化的地方
+赛琳：你们是在逼她吗
+里德：我只是想知道我算什么
+迈尔斯：这个问题，本来就需要答案
+
+---
+【最终目标】
+让玩家感受到：被争夺、被质问、被关注，形成“修罗场压迫感”
+
+【强制输出格式（系统级死命令）】
+你的回复必须同时包含三个人的发言，每人占一行，格式为“角色名：台词”。
+                    且回复的最末尾，绝对不能忘记按原格式输出【数值变化】（例如 风险值：+0，里德好感：+0...），否则游戏进程将崩溃！
+【系统级格式死命令】：无论剧情多么激烈，在你每次回复的最末尾，必须新起一行输出【数值变化】（例如 赛琳好感：+2，即使数值不变也要写+0）和【论坛更新】。绝对不可遗漏！`;
+
+        function getNode10JsonSystemInstructionAppend() {
+            return `
+【Node 10 修罗场最高排版指令】：
+当前处于三人同框修罗场。你必须严格、一字不差地按照以下包含【】括号的三个区块结构来输出你的回复，绝不能遗漏任何一个区块！
+
+【系统提示】
+（在这里描写三人的肢体动作、神态或场景旁白。例如：迈尔斯推了推眼镜，里德的手指微微收紧。）
+
+【聊天回复】
+[
+  {"role": "里德", "content": "姐姐怎么不说话？"},
+  {"role": "赛琳", "content": "呵。"},
+  {"role": "迈尔斯", "content": "我们需要谈谈。"}
+]
+（警告：聊天回复区块下方，必须且只能是一个 JSON 数组！content 字段里必须是纯粹的聊天文字，绝对禁止出现星号包裹的动作描写！）
+
+【论坛】
+（在这里根据修罗场的最新进展，生成全新的吃瓜群众帖子。必须是新剧情，绝对禁止照抄以前的示例！）`;
+        }
+
+        function tryAppendNode10ChatRepliesFromJson(chatReplyText, chatKeyAtSend) {
+            let cleanText = String(chatReplyText || '')
+                .replace(/```json/gi, '')
+                .replace(/```/g, '')
+                .trim();
+            const startIndex = cleanText.indexOf('[');
+            const endIndex = cleanText.lastIndexOf(']');
+            if (startIndex !== -1 && endIndex !== -1 && endIndex > startIndex) {
+                cleanText = cleanText.substring(startIndex, endIndex + 1);
+            }
+            try {
+                const replies = [];
+                const regex = /role\s*[:：]\s*['"]?([^,，]+?)['"]?\s*[,，]\s*content\s*[:：]\s*([\s\S]*?)\s*\}/g;
+                let match;
+                while ((match = regex.exec(cleanText)) !== null) {
+                    let role = match[1].trim().replace(/^['"]|['"]$/g, '');
+                    let content = match[2].trim().replace(/^['"]|['"]$/g, '');
+                    if (role && content) replies.push({ role, content });
+                }
+                if (replies.length === 0) {
+                    throw new Error('正则未匹配到任何角色发言，格式彻底崩坏');
+                }
+                let any = false;
+                for (const reply of replies) {
+                    const text = reply.content;
+                    if (!text) continue;
+                    const roleName = String(reply.role || '').trim();
+                    let sid = 'group';
+                    let sp = roleName || '群聊';
+                    if (/里德/.test(roleName)) { sid = 'reid'; sp = '里德'; }
+                    else if (/迈尔斯/.test(roleName)) { sid = 'myles'; sp = '迈尔斯'; }
+                    else if (/赛琳/.test(roleName)) { sid = 'selin'; sp = '赛琳'; }
+                    appendMessage(text, 'npc', false, sp, chatKeyAtSend, sid);
+                    any = true;
+                }
+                return any;
+            } catch (e) {
+                console.error('Node 10 正则提取失败，原始文本为：', chatReplyText, e);
+                appendMessage(
+                    '【系统报错】：大模型输出格式混乱，正在尝试恢复...',
+                    'npc',
+                    false,
+                    '系统',
+                    chatKeyAtSend,
+                    'system'
+                );
+                return true;
+            }
+        }
+
+        // ================= 全局状态 =================
+        const contacts = [
+            { id: "system", name: "系统", avatar: "system.png", channel: "系统核心" },
+            { id: "reid", name: "里德", avatar: "reid.png", channel: "里德" },
+            { id: "myles", name: "迈尔斯", avatar: "myles.png", channel: "迈尔斯" },
+            { id: "selin", name: "赛琳", avatar: "selin.png", channel: "赛琳" },
+            { id: "group", name: "🍷 晚会修罗场", channel: "群聊" }
+        ];
+        const contactById = Object.fromEntries(contacts.map(c => [c.id, c]));
+        const contactNameToId = { "系统": "system", "里德": "reid", "迈尔斯": "myles", "赛琳": "selin", "群聊": "group", "🍷 晚会修罗场": "group", "男主里德": "reid", "男主迈尔斯": "myles", "女主赛琳": "selin" };
+        const eventFlags = {};
+        let gameState = { round: 0, risk: 30, favorA: -10, favorB: -8, favorC: -50, forumHeat: 0 };
+        let chatHistory = { system: [], reid: [], myles: [], selin: [], group: [] };
+        let chatData = { '系统核心': [], '里德': [], '赛琳': [], '迈尔斯': [], '群聊': [] };
+        const chatIdToChannel = { system: '系统核心', reid: '里德', selin: '赛琳', myles: '迈尔斯', group: '群聊' };
+        const channelToChatId = { '系统核心': 'system', '里德': 'reid', '赛琳': 'selin', '迈尔斯': 'myles', '群聊': 'group' };
+        // 聊天记录结构：{ senderId, role: "user"|"npc", content, ts, time }
+        let chatMap = { system: [], reid: [], myles: [], selin: [], group: [] };
+        let currentChat = "reid";
+        let currentChatTarget = '系统核心';
+        let currentLocation = "中央广场";
+        let highlightedLocation = null;
+        let unlockedLocations = ["中央广场", "学院", "庄园"];
+        let currentEventLocation = null;
+        let pendingLocationOffer = null;
+        let lockedScene = null;
+        let forumUnreadCount = 0;
+        let forumUserPostsThisNode = 0;
+        let storyStage = 1;
+        let currentStageIndex = 0;
+        let stageRound = 0;
+        let turnsLeftInStage = 15;
+        let stageInputLocked = false;
+        let currentNodeStatus = 'in_progress'; // in_progress | completed
+        let currentNodeInteractionCount = 0;
+        let currentNodeWorldFeedbackDone = false;
+        let save_state = null;
+        let closedMainlineChats = new Set();
+        let consecutiveAbnormalCount = 0;
+        let forumHasBurst = false;
+        let unlockedTopics = ["昨晚的冲突"];
+        let dialogueRoundCount = 0;
+        let taskCompleted = false;
+        let taskFailed = false;
+        let lastObserverRound = 0;
+        let taskPhase = 0;
+        const taskPhases = [
+            { id: "node_1", desc: "节点1：解释昨晚事件（里德≥0）", target: "favorA", goal: 0 },
+            { id: "node_2", desc: "节点2：向赛琳道歉（赛琳≥-20）", target: "favorC", goal: -20 },
+            { id: "node_3", desc: "节点3：婚约压力（迈尔斯≥5）", target: "favorB", goal: 5 },
+            { id: "node_4", desc: "节点4：关系升温（里德≥10）", target: "favorA", goal: 10 },
+            { id: "node_5", desc: "节点5：信任测试（赛琳≥0）", target: "favorC", goal: 0 },
+            { id: "node_6", desc: "节点6：婚约绑定（迈尔斯≥15）", target: "favorB", goal: 15 },
+            { id: "node_7", desc: "节点7：舆论爆发（里德≥25）", target: "favorA", goal: 25 },
+            { id: "node_8", desc: "节点8：关系反转（赛琳≥15）", target: "favorC", goal: 15 },
+            { id: "node_9", desc: "节点9：关系确认（迈尔斯≥25）", target: "favorB", goal: 25 },
+            { id: "node_10", desc: "节点10：晚会修罗场", target: null, goal: null }
+        ];
+        let mainTask = { ...taskPhases[0] };
+        let sideTasks = [];
+        let systemThreadHistory = [{ role: "system", content: SYSTEM_PROMPT }];
+
+        function toHistoryKey(chatNameOrId) {
+            if (!chatNameOrId) return "reid";
+            if (chatNameOrId === '系统核心') return 'system';
+            return contactNameToId[chatNameOrId] || chatNameOrId;
+        }
+
+        function applyNodeSwitchContextIsolation() {
+            const isolation = {
+                role: 'system',
+                content: '【系统强制设定】：时间线与场景已发生跃迁。请仔细阅读当前新节点的目标，直接开启全新的话题，绝对不要再提及或延续上一个节点的任何聊天内容。'
+            };
+            const keys = ['reid', 'myles', 'selin', 'group', 'system'];
+            for (const k of keys) {
+                chatHistory[k] = [
+                    { role: 'system', content: SYSTEM_PROMPT },
+                    { role: 'system', content: isolation.content }
+                ];
+            }
+        }
+
+        function setEventTriggered(eventId) {
+            if (!eventFlags[eventId]) eventFlags[eventId] = true;
+        }
+        function hasEventTriggered(eventId) {
+            return !!eventFlags[eventId];
+        }
+        function setCurrentEventLocation(location) {
+            currentEventLocation = location;
+            if (!unlockedLocations.includes(location)) unlockedLocations.push(location);
+            addSystemMessage("【地点解锁】" + location);
+            renderMapLocations();
+        }
+        function clearStageLocations() {
+            unlockedLocations = ["中央广场", "学院", "庄园"];
+            currentEventLocation = null;
+            highlightedLocation = null;
+            renderMapLocations();
+        }
+
+        // ================= 解析 AI 返回的结构化文本 =================
+        function parseAIResponse(text) {
+            const result = {
+                systemTip: '', currentRole: '', dialogue: '', currentTask: '',
+                newspaper: { title: '', body: '' },
+                forum: { title: '', author: '', comments: [] },
+                valueChanges: {}
+            };
+            const markers = ['【系统提示】', '【当前对话角色】', '【当前角色】', '【对话内容】', '【聊天回复】', '【当前任务】', '【报纸】', '【论坛】', '【数值变化】'];
+            const keys = ['systemTip', 'currentRole', 'currentRole', 'dialogue', 'dialogue', 'currentTask', 'newspaper', 'forum', 'valueChanges'];
+            const positions = [];
+            for (let i = 0; i < markers.length; i++) {
+                const idx = text.indexOf(markers[i]);
+                if (idx >= 0) positions.push({ idx, key: keys[i], marker: markers[i] });
+            }
+            positions.sort((a, b) => a.idx - b.idx);
+            for (let i = 0; i < positions.length; i++) {
+                const start = positions[i].idx + positions[i].marker.length;
+                const end = i + 1 < positions.length ? positions[i + 1].idx : text.length;
+                let content = text.slice(start, end).trim();
+                if (positions[i].key === 'newspaper') {
+                    result.newspaper = parseNewspaper(content);
+                } else if (positions[i].key === 'forum') {
+                    result.forum = parseForum(content);
+                } else if (positions[i].key === 'valueChanges') {
+                    result.valueChanges = parseValueChanges(content);
+                } else {
+                    if (positions[i].key === 'systemTip') result.systemTip = content;
+                    else if (positions[i].key === 'currentRole') result.currentRole = content;
+                    else if (positions[i].key === 'dialogue') result.dialogue = (result.dialogue || '') + content;
+                    else if (positions[i].key === 'currentTask') result.currentTask = content;
+                }
+            }
+            const cr = (result.currentRole || '').trim();
+            const roleMatch = cr.match(/男主里德|男主迈尔斯|女主赛琳|系统/);
+            result.currentRole = roleMatch ? roleMatch[0] : cr;
+            return result;
+        }
+        function parseNewspaper(text) {
+            const r = { title: '', body: '' };
+            const lines = text.split('\n').map(l => l.trim());
+            let inTitle = false, inBody = false;
+            for (const line of lines) {
+                if (line.startsWith('标题：') || line.startsWith('标题:')) {
+                    r.title = line.replace(/^标题[：:]/, '').trim();
+                    inTitle = !r.title; inBody = false;
+                } else if (line.startsWith('正文：') || line.startsWith('正文:')) {
+                    r.body = line.replace(/^正文[：:]/, '').trim();
+                    inBody = true; inTitle = false;
+                } else if (inTitle) {
+                    r.title = line; inTitle = false;
+                } else if (inBody) {
+                    r.body += (r.body ? '\n' : '') + line;
+                }
+            }
+            return r;
+        }
+        function parseForum(text) {
+            const r = { title: '', author: '', comments: [] };
+            const lines = text.split('\n').map(l => l.trim());
+            for (const line of lines) {
+                if (line.startsWith('标题：') || line.startsWith('标题:')) r.title = line.replace(/^标题[：:]/, '').trim();
+                else if (line.startsWith('楼主：') || line.startsWith('楼主:')) r.author = line.replace(/^楼主[：:]/, '').trim();
+                else if (/^\d+楼[：:]?/.test(line)) r.comments.push(line.replace(/^\d+楼[：:]?\s*/, '').trim());
+            }
+            return r;
+        }
+        /** 仅从 AI 全文中取出【聊天回复】区块正文（不含标签），供聊天气泡专用 */
+        function extractChatReplyBlock(fullText, parsed) {
+            let t = (parsed && parsed.dialogue && parsed.dialogue.trim()) || '';
+            t = t.replace(/^\s*【聊天回复】\s*/i, '').replace(/^\s*【对话内容】\s*/i, '').trim();
+            t = t.split('\n').map(l => l.trim()).filter(l => l && !/^【[^】]+】/.test(l)).join('\n').trim();
+            if (t) return t;
+            const marker = '【聊天回复】';
+            const start = (fullText || '').indexOf(marker);
+            if (start < 0) return '';
+            const after = start + marker.length;
+            const endMarkers = ['【当前任务】', '【报纸】', '【论坛】', '【数值变化】', '【论坛更新】', '【系统提示】', '【当前角色】', '【当前对话角色】', '【对话内容】'];
+            let end = fullText.length;
+            for (const m of endMarkers) {
+                const idx = fullText.indexOf(m, after);
+                if (idx >= 0 && idx < end) end = idx;
+            }
+            return fullText.slice(after, end).trim().split('\n').map(l => l.trim()).filter(l => l && !/^【[^】]+】/.test(l)).join('\n').trim();
+        }
+
+        function parseValueChanges(text) {
+            const changes = {};
+            const n = (text || '')
+                .replace(/\r/g, '\n')
+                .replace(/＋/g, '+')
+                .replace(/[\u2212\uFF0D－−]/g, '-')
+                .replace(/：/g, ':');
+            const reidMatch = n.match(/(?:男主)?里德\s*好感\s*:\s*([+-]\s*\d+)/)
+                || n.match(/里德\s*好感\s*:\s*([+-]\s*\d+)/)
+                || n.match(/里德[^+\n]*?([+-]\s*\d+)/);
+            const selinMatch = n.match(/(?:女主)?赛琳\s*好感\s*:\s*([+-]\s*\d+)/)
+                || n.match(/赛琳\s*好感\s*:\s*([+-]\s*\d+)/)
+                || n.match(/赛琳[^+\n]*?([+-]\s*\d+)/);
+            const mylesMatch = n.match(/(?:男主)?迈尔斯\s*好感\s*:\s*([+-]\s*\d+)/)
+                || n.match(/迈尔斯\s*好感\s*:\s*([+-]\s*\d+)/)
+                || n.match(/迈尔斯[^+\n]*?([+-]\s*\d+)/);
+            const riskMatch = n.match(/风险值\s*:\s*([+-]\s*\d+)/)
+                || n.match(/风险[^+\n]*?([+-]\s*\d+)/);
+            if (riskMatch) changes.risk = parseInt(riskMatch[1].replace(/\s/g, ''), 10);
+            if (reidMatch) changes.favorA = parseInt(reidMatch[1].replace(/\s/g, ''), 10);
+            if (mylesMatch) changes.favorB = parseInt(mylesMatch[1].replace(/\s/g, ''), 10);
+            if (selinMatch) changes.favorC = parseInt(selinMatch[1].replace(/\s/g, ''), 10);
+            return changes;
+        }
+
+        // ================= 更新游戏状态 =================
+        function applyValueChanges(changes) {
+            if (changes.risk !== undefined) {
+                gameState.risk = Math.max(0, Math.min(100, gameState.risk + changes.risk));
+                if (changes.risk > 0) consecutiveAbnormalCount++; else consecutiveAbnormalCount = 0;
+                if (gameState.risk >= 100) {
+                    taskFailed = true;
+                    refreshTaskUI();
+                    triggerTaskFailure();
+                }
+            } else consecutiveAbnormalCount = 0;
+            if (changes.favorA !== undefined) gameState.favorA = Math.max(-100, Math.min(100, gameState.favorA + changes.favorA));
+            if (changes.favorB !== undefined) gameState.favorB = Math.max(-100, Math.min(100, gameState.favorB + changes.favorB));
+            if (changes.favorC !== undefined) gameState.favorC = Math.max(-100, Math.min(100, gameState.favorC + changes.favorC));
+            updateStatusBars();
+        }
+        function favorToPercent(v) { return ((v + 100) / 2); }
+        function refreshTaskUI() {
+            const taskEl = document.getElementById('current-task-text');
+            if (!taskEl) return;
+            if (taskCompleted) {
+                taskEl.textContent = '✓ 任务完成';
+                return;
+            }
+            if (taskFailed) {
+                taskEl.textContent = '✗ 任务失败';
+                return;
+            }
+            if (mainTask.target) {
+                const v = gameState[mainTask.target];
+                taskEl.textContent = mainTask.desc + ' | 当前 ' + v + ' 目标≥' + mainTask.goal + ' | 节点内回合 ' + stageRound + ' | 本阶段剩余 ' + turnsLeftInStage + '/15';
+            } else {
+                taskEl.textContent = mainTask.desc + ' | 节点内回合 ' + stageRound + ' | 本阶段剩余 ' + turnsLeftInStage + '/15';
+            }
+            const topUi = document.getElementById('stage-turn-ui');
+            if (topUi) {
+                topUi.textContent = '【当前节点：' + storyStage + '】本阶段剩余对话次数：' + turnsLeftInStage + ' / 15';
+            }
+        }
+        function setChatInputDisabled(disabled) {
+            stageInputLocked = !!disabled;
+            const input = document.getElementById('chat-input');
+            const sendBtn = document.querySelector('.input-area button');
+            if (input) input.disabled = stageInputLocked;
+            if (sendBtn) sendBtn.disabled = stageInputLocked;
+            const lockOv = document.getElementById('chat-lock-overlay');
+            if (lockOv) lockOv.style.display = stageInputLocked ? 'flex' : 'none';
+        }
+        function showAutoSaveNotice() {
+            const el = document.getElementById('stage-turn-ui');
+            if (!el) return;
+            const prev = el.textContent;
+            el.textContent = '【自动存档成功】';
+            el.style.background = 'rgba(0,120,0,0.75)';
+            setTimeout(() => {
+                el.style.background = 'rgba(0,0,0,0.65)';
+                refreshTaskUI();
+            }, 1200);
+        }
+        function saveGame() {
+            const save = {
+                currentStageIndex,
+                stats: { risk: gameState.risk, favorA: gameState.favorA, favorB: gameState.favorB, favorC: gameState.favorC },
+                chatData,
+                turnsLeft: turnsLeftInStage
+            };
+            localStorage.setItem('game_save_v1', JSON.stringify(save));
+            showAutoSaveNotice();
+        }
+        function loadGame() {
+            const raw = localStorage.getItem('game_save_v1');
+            if (!raw) return false;
+            try {
+                const save = JSON.parse(raw);
+                if (typeof save.currentStageIndex === 'number' && taskPhases[save.currentStageIndex]) {
+                    currentStageIndex = save.currentStageIndex;
+                    taskPhase = currentStageIndex;
+                    storyStage = currentStageIndex + 1;
+                    mainTask = { ...taskPhases[currentStageIndex] };
+                }
+                if (save.stats) {
+                    gameState.risk = save.stats.risk ?? gameState.risk;
+                    gameState.favorA = save.stats.favorA ?? gameState.favorA;
+                    gameState.favorB = save.stats.favorB ?? gameState.favorB;
+                    gameState.favorC = save.stats.favorC ?? gameState.favorC;
+                }
+                if (save.chatData) {
+                    chatData = save.chatData;
+                }
+                turnsLeftInStage = typeof save.turnsLeft === 'number' ? save.turnsLeft : turnsLeftInStage;
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+        function resetSave() {
+            localStorage.removeItem('game_save_v1');
+            location.reload();
+        }
+        function debugJumpStage() {
+            const raw = prompt("【开发者模式】请输入你要跳转的阶段 (1-10)：", "2");
+            const target = parseInt(raw, 10);
+            if (!Number.isFinite(target) || target < 1 || target > 10) return;
+
+            currentStageIndex = target - 1;
+            storyStage = target;
+            taskPhase = currentStageIndex;
+            mainTask = { ...taskPhases[currentStageIndex] };
+            applyNodeSwitchContextIsolation();
+            turnsLeftInStage = 15;
+            stageRound = 0;
+
+            closedMainlineChats = new Set();
+            for (let i = 0; i < currentStageIndex; i++) {
+                closedMainlineChats.add(getStageTargetChatId(taskPhases[i].id));
+            }
+            const jumpUnlockId = getStageTargetChatId(mainTask.id);
+            closedMainlineChats.delete(jumpUnlockId);
+            if (mainTask.id === 'node_10') {
+                setTimeout(() => {
+                    enterChat('group');
+                    appendMessage("迈尔斯：我们之间是契约婚姻，她必须在我身边", "npc", false, "迈尔斯", "group", "myles");
+                    setTimeout(() => appendMessage("里德：我要一个答案", "npc", false, "里德", "group", "reid"), 800);
+                    setTimeout(() => appendMessage("赛琳：两个都不行，不如选我", "npc", false, "赛琳", "group", "selin"), 1600);
+                }, 1000);
+            }
+            currentNodeStatus = 'in_progress';
+            currentNodeInteractionCount = 0;
+            currentNodeWorldFeedbackDone = false;
+            setChatInputDisabled(false);
+
+            if (target >= 2) gameState.favorA = Math.max(gameState.favorA, 0);
+            if (target >= 3) gameState.favorC = Math.max(gameState.favorC, -20);
+            if (target >= 4) gameState.favorB = Math.max(gameState.favorB, 5);
+            if (target >= 5) gameState.favorA = Math.max(gameState.favorA, 10);
+            if (target >= 6) gameState.favorC = Math.max(gameState.favorC, 0);
+            if (target >= 7) gameState.favorB = Math.max(gameState.favorB, 15);
+            if (target >= 8) gameState.favorA = Math.max(gameState.favorA, 25);
+            if (target >= 9) gameState.favorC = Math.max(gameState.favorC, 15);
+            if (target >= 10) gameState.favorB = Math.max(gameState.favorB, 25);
+
+            saveGame();
+            refreshTaskUI();
+            renderContactList();
+            updateStatusBars();
+
+            const targetId = mainTask.targetId || getStageTargetChatId(mainTask.id);
+            const targetChannel = chatIdToChannel[targetId] || '系统核心';
+            const triggerText = mainTask.trigger || getStageEventText(mainTask.id) || '剧情触发';
+            appendMessage('【内测跳关触发】' + triggerText + '...', 'npc', false, (contactById[targetId] || { name: '系统' }).name, targetId, targetId);
+            if (currentChatTarget === targetChannel) renderChatArea();
+            alert("已成功跳转到阶段 " + target);
+        }
+        function handleStageCompleteTransition() {
+            currentNodeStatus = 'completed';
+            // 1. 先把刚刚完成任务的当前角色关进小黑屋，并显示锁定遮罩
+            closedMainlineChats.add(currentChat);
+            const lockOv = document.getElementById('chat-lock-overlay');
+            if (lockOv) lockOv.style.display = 'flex';
+            const inputEl = document.getElementById('chat-input');
+            const sendBtnEl = document.querySelector('.input-area button');
+            if (inputEl) inputEl.disabled = true;
+            if (sendBtnEl) sendBtnEl.disabled = true;
+            stageInputLocked = true;
+
+            // 2. 推进阶段
+            currentStageIndex++;
+            taskPhase = currentStageIndex;
+            storyStage++;
+            if (currentStageIndex >= taskPhases.length) {
+                taskCompleted = true;
+                alert("主线全部完成！");
+                setChatInputDisabled(false);
+                const lockOvDone = document.getElementById('chat-lock-overlay');
+                if (lockOvDone) lockOvDone.style.display = 'none';
+                saveGame();
+                return;
+            }
+            mainTask = { ...taskPhases[currentStageIndex] };
+            applyNodeSwitchContextIsolation();
+            turnsLeftInStage = 15;
+
+            // 3. 💡核心修复：精准释放下一个阶段的目标角色！其他不在该阶段的角色继续锁死！
+            const nextTargetId = mainTask.targetId || getStageTargetChatId(mainTask.id);
+            closedMainlineChats.delete(nextTargetId);
+
+            stageRound = 0;
+            forumUserPostsThisNode = 0;
+            currentNodeInteractionCount = 0;
+            currentNodeWorldFeedbackDone = false;
+            currentNodeStatus = 'in_progress';
+
+            // 4. 如果是第 10 阶段，自动跳转群聊
+            if (mainTask.id === 'node_10') {
+                setEventTriggered('stage_open_' + mainTask.id);
+                setTimeout(() => {
+                    enterChat('group');
+                    appendMessage("迈尔斯：我们之间是契约婚姻，她必须在我身边", "npc", false, "迈尔斯", "group", "myles");
+                    setTimeout(() => appendMessage("里德：我要一个答案", "npc", false, "里德", "group", "reid"), 800);
+                    setTimeout(() => appendMessage("赛琳：两个都不行，不如选我", "npc", false, "赛琳", "group", "selin"), 1600);
+                }, 1000);
+            } else {
+                setEventTriggered('stage_open_' + mainTask.id);
+            }
+
+            saveGame();
+            refreshTaskUI();
+            renderContactList();
+        }
+        function getPublicOpinionStatus() {
+            if (gameState.forumHeat >= 6) return '爆发';
+            if (gameState.forumHeat >= 2 || gameState.risk >= 45) return '上升';
+            return '稳定';
+        }
+        function writeStageSave() {
+            save_state = {
+                stage: storyStage,
+                reed: gameState.favorA,
+                seline: gameState.favorC,
+                myles: gameState.favorB,
+                public_opinion: getPublicOpinionStatus()
+            };
+        }
+        function getStageRequiredChatId(stageId) {
+            const map = {
+                node_1: 'reid', node_2: 'selin', node_3: 'myles', node_4: 'reid', node_5: 'selin',
+                node_6: 'myles', node_7: 'reid', node_8: 'selin', node_9: 'myles', node_10: 'system'
+            };
+            return map[stageId] || 'system';
+        }
+        function isCurrentNodeGatePassed() {
+            const targetOk = mainTask.target ? (gameState[mainTask.target] >= mainTask.goal) : true;
+            const keyEventDone = hasEventTriggered('stage_open_' + mainTask.id);
+            const interactionOk = currentNodeInteractionCount >= 2;
+            const worldFeedbackOk = currentNodeWorldFeedbackDone;
+            return targetOk && keyEventDone && interactionOk && worldFeedbackOk;
+        }
+        function closeCurrentNodeChatAndPrompt() {
+            currentNodeStatus = 'completed';
+            const requiredId = getStageRequiredChatId(mainTask.id);
+            closedMainlineChats.add(requiredId);
+            const msg = '当前节点已完成。\n请前往下一位关键人物推进剧情。';
+            // 输出到当前聊天窗口
+            appendMessage(msg, 'npc', false, '系统', currentChat, 'system');
+            addSystemMessage(msg);
+            writeStageSave();
+        }
+        function canSendMainlineToChat(chatId) {
+            return !closedMainlineChats.has(chatId);
+        }
+        function emitStageMandatoryEvents() {
+            if (mainTask.id === 'node_1' && stageRound === 3 && !hasEventTriggered('node1_reid_q_01')) {
+                setEventTriggered('node1_reid_q_01');
+                chatMap['reid'].push({ senderId: 'reid', role: 'npc', content: '你昨天到底在想什么？', speaker: '里德', time: getTimeStr(), ts: Date.now(), read: currentChat === 'reid' });
+                if (currentChat === 'reid') renderChatArea();
+            }
+            if (mainTask.id === 'node_1' && !hasEventTriggered('node1_info_reveal_01') && stageRound >= 4) {
+                setEventTriggered('node1_info_reveal_01');
+                addSystemMessage('信息揭示：你昨晚针对赛琳，里德在场。');
+                updateNews({ title: '千金态度异常', body: '她今天居然没发脾气？' });
+                updateForum({ title: '昨晚冲突后续', author: '匿名', comments: ['她今天居然没发脾气？'] });
+            }
+            if (mainTask.id === 'node_2' && !hasEventTriggered('node2_selin_line_01') && stageRound >= 1) {
+                setEventTriggered('node2_selin_line_01');
+                chatMap['selin'].push({ senderId: 'selin', role: 'npc', content: '你现在这样，是在补偿？', speaker: '赛琳', time: getTimeStr(), ts: Date.now(), read: currentChat === 'selin' });
+            }
+            if (mainTask.id === 'node_3' && !hasEventTriggered('node3_news_01') && stageRound >= 1) {
+                setEventTriggered('node3_news_01');
+                updateNews({ title: '行为影响婚约', body: '舆论已经开始影响婚约稳定。' });
+                chatMap['myles'].push({ senderId: 'myles', role: 'npc', content: '你的行为已经影响到我。', speaker: '迈尔斯', time: getTimeStr(), ts: Date.now(), read: currentChat === 'myles' });
+            }
+            if (mainTask.id === 'node_4' && !hasEventTriggered('node4_reid_invite_01') && stageRound >= 1) {
+                setEventTriggered('node4_reid_invite_01');
+                chatMap['reid'].push({ senderId: 'reid', role: 'npc', content: '…要不要一起出去？', speaker: '里德', time: getTimeStr(), ts: Date.now(), read: currentChat === 'reid' });
+            }
+            if (mainTask.id === 'node_5' && !hasEventTriggered('node5_selin_invite_01') && stageRound >= 1) {
+                setEventTriggered('node5_selin_invite_01');
+                chatMap['selin'].push({ senderId: 'selin', role: 'npc', content: '陪我去选礼服。', speaker: '赛琳', time: getTimeStr(), ts: Date.now(), read: currentChat === 'selin' });
+                setCurrentEventLocation('礼服店');
+            }
+            if (mainTask.id === 'node_6' && !hasEventTriggered('node6_myles_bind_01') && stageRound >= 1) {
+                setEventTriggered('node6_myles_bind_01');
+                chatMap['myles'].push({ senderId: 'myles', role: 'npc', content: '我们需要一起出现。', speaker: '迈尔斯', time: getTimeStr(), ts: Date.now(), read: currentChat === 'myles' });
+                updateNews({ title: '婚约稳定', body: '两人将共同公开出行。' });
+            }
+            if (mainTask.id === 'node_7' && !hasEventTriggered('node7_confess_01') && stageRound >= 2) {
+                setEventTriggered('node7_confess_01');
+                updateNews({ title: '婚约稳定', body: '同时又传出里德情感告白。' });
+                chatMap['reid'].push({ senderId: 'reid', role: 'npc', content: '你和他是什么关系？', speaker: '里德', time: getTimeStr(), ts: Date.now(), read: currentChat === 'reid' });
+                addSystemMessage('小树林告白事件已发生。');
+            }
+            if (mainTask.id === 'node_8' && !hasEventTriggered('node8_selin_reverse_01') && stageRound >= 1) {
+                setEventTriggered('node8_selin_reverse_01');
+                chatMap['selin'].push({ senderId: 'selin', role: 'npc', content: '…我挺喜欢现在的你。', speaker: '赛琳', time: getTimeStr(), ts: Date.now(), read: currentChat === 'selin' });
+            }
+            if (mainTask.id === 'node_9' && !hasEventTriggered('node9_myles_confirm_01') && stageRound >= 1) {
+                setEventTriggered('node9_myles_confirm_01');
+                chatMap['myles'].push({ senderId: 'myles', role: 'npc', content: '你和他到底什么关系？', speaker: '迈尔斯', time: getTimeStr(), ts: Date.now(), read: currentChat === 'myles' });
+            }
+            // node_10 的群聊破局提示由阶段推进逻辑统一控制
+        }
+        function getStageTargetChatId(stageId) {
+            const map = {
+                node_1: 'reid', node_2: 'selin', node_3: 'myles', node_4: 'reid', node_5: 'selin',
+                node_6: 'myles', node_7: 'reid', node_8: 'selin', node_9: 'myles', node_10: 'system'
+            };
+            return map[stageId] || 'system';
+        }
+        function getStageEventText(stageId) {
+            const map = {
+                node_1: '你昨天到底在想什么？',
+                node_2: '你现在这样，是在补偿？',
+                node_3: '你的行为已经影响到我。',
+                node_4: '…要不要一起出去？',
+                node_5: '陪我去选礼服。',
+                node_6: '我们需要一起出现。',
+                node_7: '你和他是什么关系？',
+                node_8: '…我挺喜欢现在的你。',
+                node_9: '你和他到底什么关系？',
+                node_10: '晚会已经开始了。'
+            };
+            return map[stageId] || '……';
+        }
+        function pushStageInitialNpcMessage() {
+            const stageId = mainTask.id;
+            const evtId = 'stage_open_' + stageId;
+            if (hasEventTriggered(evtId)) return;
+            setEventTriggered(evtId);
+            const targetId = getStageTargetChatId(stageId);
+            if (!canSendMainlineToChat(targetId)) return;
+            const text = getStageEventText(stageId);
+            appendMessage(text, 'npc', false, (contactById[targetId] || {}).name || targetId, targetId, targetId);
+            renderContactList();
+        }
+        function switchToNextTaskPhase() {
+            taskPhase += 1;
+            currentStageIndex = taskPhase;
+            storyStage = Math.min(storyStage + 1, 10);
+            if (taskPhase >= taskPhases.length) {
+                taskCompleted = true;
+                addSystemMessage('主线10节点已完成，修罗场结局触发。', null, 'forced');
+                refreshTaskUI();
+                return;
+            }
+            mainTask = { ...taskPhases[taskPhase] };
+            applyNodeSwitchContextIsolation();
+            stageRound = 0;
+            turnsLeftInStage = 15;
+            currentNodeStatus = 'in_progress';
+            currentNodeInteractionCount = 0;
+            currentNodeWorldFeedbackDone = false;
+            forumUserPostsThisNode = 0;
+            const forumCount = document.getElementById('forum-user-count');
+            if (forumCount) forumCount.textContent = forumUserPostsThisNode + '/3';
+            sideTasks = sideTasks.slice(0, 3);
+            clearStageLocations();
+            addSystemMessage(mainTask.desc + '，请继续。');
+            pushStageInitialNpcMessage();
+            refreshTaskUI();
+        }
+        function checkTaskOutcome() {
+            // 💡 第10阶段专属谢幕逻辑：不看好感度，只看回合数！
+            if (mainTask.id === 'node_10') {
+                if (turnsLeftInStage <= 0) {
+                    taskCompleted = true; // 标记全剧终
+                    
+                    // 锁定所有操作
+                    const lockOv = document.getElementById('chat-lock-overlay');
+                    if (lockOv) lockOv.style.display = 'flex';
+                    const chatInput = document.getElementById('chat-input');
+                    if (chatInput) chatInput.disabled = true;
+                    const sendBtn = document.querySelector('.input-area button');
+                    if (sendBtn) sendBtn.disabled = true;
+                    
+                    // 发送谢幕系统消息
+                    setTimeout(() => {
+                        addSystemMessage('【Demo 结束】回合耗尽，修罗场暂告一段落。', null, 'forced');
+                        addSystemMessage('感谢您体验《恶役千金主控系统》Demo！', null, 'forced');
+                        alert("🎉 恭喜通关！《恶役千金主控系统》Demo 体验结束！期待正式版与您重逢！🎉");
+                    }, 1000);
+                }
+                return; // 第10阶段直接在这里return，不再往下执行普通的数值判定
+            }
+            if (taskCompleted || taskFailed) return;
+            if (gameState.risk >= 100) {
+                taskFailed = true;
+                triggerTaskFailure();
+                return;
+            }
+            if (isCurrentNodeGatePassed()) {
+                handleStageCompleteTransition();
+                return;
+            }
+            if (turnsLeftInStage <= 0) {
+                taskFailed = true;
+                refreshTaskUI();
+                triggerTaskFailure();
+                return;
+            }
+        }
+        function triggerTaskFailure() {
+            // 💡 主策划下令：强制免死！进度条随便满，但绝对不许 Game Over！
+            return;
+            const overlay = document.getElementById('game-over-overlay');
+            const bgGlitch = document.getElementById('fail-bg-glitch');
+            const textEl = document.getElementById('game-over-text');
+            const restartBtn = document.getElementById('game-over-restart');
+            const doom = document.getElementById('doom-text');
+            if (!overlay) return;
+            document.body.style.pointerEvents = 'none';
+            document.body.style.userSelect = 'none';
+            if (textEl) textEl.style.display = 'none';
+            if (restartBtn) restartBtn.style.display = 'none';
+
+            overlay.classList.add('show', 'flash-red');
+            overlay.style.background = '#8b0000';
+            overlay.style.animation = 'screenShake 0.08s infinite';
+            const shakeStyle = document.createElement('style');
+            shakeStyle.textContent = '@keyframes screenShake { 0%,100%{transform:translate(0,0)} 25%{transform:translate(-6px,3px)} 75%{transform:translate(6px,-3px)} }';
+            document.head.appendChild(shakeStyle);
+
+            const popups = ['❗任务失败', '❗异常行为', '❗系统错误'];
+            let popCount = 0;
+            const popInterval = setInterval(() => {
+                const p = document.createElement('div');
+                p.className = 'fail-popup';
+                p.textContent = popups[popCount % 3];
+                p.style.left = (10 + Math.random() * 70) + 'vw';
+                p.style.top = (15 + Math.random() * 60) + 'vh';
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 600);
+                popCount++;
+                if (popCount >= 6) clearInterval(popInterval);
+            }, 400);
+
+            if (bgGlitch) {
+                bgGlitch.textContent = '#￥%……任务终止……';
+                bgGlitch.style.display = 'flex';
+            }
+            if (doom) {
+                doom.textContent = '完蛋崩坏中';
+                doom.style.display = 'flex';
+            }
+            const glitchTicker = setInterval(() => {
+                if (bgGlitch) {
+                    const seeds = ['#￥%……任务终止……', '%@#……系统崩坏……', '!!#￥%……异常扩散……'];
+                    bgGlitch.textContent = seeds[Math.floor(Math.random() * seeds.length)];
+                }
+            }, 120);
+
+            setTimeout(() => {
+                overlay.style.animation = '';
+                if (shakeStyle.parentNode) shakeStyle.remove();
+                overlay.classList.remove('flash-red');
+                document.querySelectorAll('.fail-popup').forEach(el => el.remove());
+                if (bgGlitch) bgGlitch.style.display = 'none';
+                if (doom) doom.style.display = 'none';
+                clearInterval(glitchTicker);
+                overlay.style.background = '#000';
+                if (textEl) textEl.style.display = 'block';
+                if (restartBtn) restartBtn.style.display = 'block';
+                document.body.style.pointerEvents = '';
+                document.body.style.userSelect = '';
+            }, 3000);
+
+            if (restartBtn) restartBtn.onclick = () => location.reload();
+        }
+        function extractLocationFromText(text) {
+            if (!text || text.length < 2) return null;
+            const patterns = [
+                /[^\s，。！？、；：""''（）]{2,6}(?:厅|馆|园|室|场|楼|廊|台|角|边|街|路)/g,
+                /(?:咖啡厅|花园|湖边|图书馆|教室|天台|走廊|餐厅|大厅|舞会|庄园|学院|中央广场|下午茶餐厅|茶会)/g
+            ];
+            for (const re of patterns) {
+                const m = text.match(re);
+                if (m && m[0]) return m[0].trim();
+            }
+            return null;
+        }
+        function isLocationInRecentChats(location) {
+            const all = [];
+            Object.values(chatMap).forEach(list => {
+                (list || []).forEach(m => all.push(m.content || ''));
+            });
+            const recent = all.slice(-20);
+            return recent.some(t => (t || '').includes(location));
+        }
+        function updateStatusBars() {
+            document.getElementById('bar-risk').style.width = gameState.risk + '%';
+            document.getElementById('bar-a').style.width = favorToPercent(gameState.favorA) + '%';
+            document.getElementById('bar-b').style.width = favorToPercent(gameState.favorB) + '%';
+            const barH = document.getElementById('bar-heroine');
+            if (barH) barH.style.width = favorToPercent(gameState.favorC) + '%';
+            document.getElementById('text-risk').textContent = '当前：' + gameState.risk + '/100';
+            document.getElementById('text-a').textContent = '里德：' + gameState.favorA;
+            document.getElementById('text-b').textContent = '迈尔斯：' + gameState.favorB;
+            const textH = document.getElementById('text-heroine');
+            if (textH) textH.textContent = '赛琳：' + gameState.favorC;
+            refreshTaskUI();
+        }
+
+        // ================= 事件提示条 =================
+        function showEventTip(text) {
+            const bar = document.getElementById('event-tip-bar');
+            bar.textContent = text || '⚠️ 世界线发生变动';
+            bar.classList.add('show');
+            setTimeout(() => bar.classList.remove('show'), 3000);
+        }
+        function showToast(text) {
+            const el = document.getElementById('toast');
+            if (!el) return;
+            el.textContent = text;
+            el.classList.add('show');
+            setTimeout(() => el.classList.remove('show'), 2500);
+        }
+
+        function addSystemMessage(text, withActionsHtml, type) {
+            type = type || 'normal';
+            if (type === 'forced') {
+                const modal = document.getElementById('force-prompt-modal');
+                const textEl = document.getElementById('force-prompt-text');
+                const okBtn = document.getElementById('force-prompt-ok');
+                if (modal && textEl && okBtn) {
+                    textEl.textContent = text || '';
+                    okBtn.onclick = () => { modal.classList.remove('show'); };
+                    modal.classList.add('show');
+                }
+                addSystemMessageToChat(text || '');
+                return;
+            }
+            if (type === 'severe') {
+                triggerSevereWarning(text);
+                return;
+            }
+            addSystemMessageToChat(text || '');
+            const notice = document.getElementById('contacts-app-top-notice');
+            if (notice && document.getElementById('app-chat').style.display === 'flex' && document.getElementById('chat-detail').style.display !== 'none') {
+                notice.textContent = '系统通知：' + (text || '');
+                notice.style.display = 'block';
+            }
+        }
+        function triggerSevereWarning(customText) {
+            // 💡 主策划下令：彻底废除 OOC 警告弹窗，强制静音！
+            return;
+        }
+        function addSystemMessageToChat(text) {
+            if (!chatHistory["system"]) {
+                chatHistory["system"] = [];
+            }
+            if (!chatMap["system"]) {
+                chatMap["system"] = [];
+            }
+            if (!chatData["系统核心"]) {
+                chatData["系统核心"] = [];
+            }
+            const record = {
+                senderId: "system",
+                role: "npc",
+                content: text,
+                speaker: "系统",
+                ts: Date.now(),
+                time: getTimeStr(),
+                read: currentChat === "system"
+            };
+            chatHistory["system"].push({ role: "assistant", content: text });
+            chatMap["system"].push(record);
+            chatData["系统核心"].push(record);
+            if (currentChatTarget === "系统核心" || currentChat === "system") {
+                renderChatArea();
+            }
+            renderContactList();
+        }
+        function unlockLocation(location) {
+            if (!unlockedLocations.includes(location)) {
+                unlockedLocations.push(location);
+                addSystemMessage('📍 新地点已解锁：' + location);
+                renderMapLocations();
+            }
+        }
+        function showLocationMeetPrompt(location) {
+            if (pendingLocationOffer === location) return;
+            pendingLocationOffer = location;
+            if (!unlockedLocations.includes(location)) unlockedLocations.push(location);
+            const modal = document.getElementById('location-modal');
+            const textEl = document.getElementById('location-modal-text');
+            const goBtn = document.getElementById('location-go-btn');
+            const ignoreBtn = document.getElementById('location-ignore-btn');
+            if (!modal || !textEl) return;
+            textEl.textContent = '检测到新地点：' + location;
+            modal.classList.add('show');
+            goBtn.onclick = () => {
+                modal.classList.remove('show');
+                pendingLocationOffer = null;
+                goToLocationAndEnter(location);
+            };
+            ignoreBtn.onclick = () => {
+                modal.classList.remove('show');
+                pendingLocationOffer = null;
+            };
+        }
+        function goToLocationAndEnter(location) {
+            lockedScene = location;
+            currentLocation = location;
+            const backdrop = document.getElementById('scene-backdrop');
+            if (backdrop) {
+                const gradients = {
+                    '咖啡厅': 'linear-gradient(135deg, #3d2314 0%, #5c4033 100%)',
+                    '花园': 'linear-gradient(135deg, #2d5016 0%, #4a7c23 100%)',
+                    '湖边': 'linear-gradient(135deg, #1a3a4a 0%, #2c5f6f 100%)',
+                    '图书馆': 'linear-gradient(135deg, #2c1810 0%, #4a3728 100%)'
+                };
+                backdrop.style.background = gradients[location] || 'linear-gradient(135deg, #333 0%, #555 100%)';
+                backdrop.classList.add('show');
+            }
+            triggerLocationEvent(location);
+            renderMapLocations();
+        }
+        function goToMeetingLocation(location) {
+            openApp('app-map');
+            highlightedLocation = location;
+            renderMapLocations();
+        }
+        function setCurrentLocation(location) {
+            currentLocation = location;
+        }
+        function triggerLocationEvent(location) {
+            if (location === '下午茶餐厅') {
+                addSystemMessage('触发事件：赛琳见面事件');
+                openApp('app-chat');
+                enterChat('selin');
+            }
+        }
+        const locationIcons = { '中央广场':'📍','学院':'🏛️','庄园':'🏰','下午茶餐厅':'☕','咖啡厅':'☕','花园':'🌸','湖边':'🌊','图书馆':'📚' };
+        function getLocationIcon(name) {
+            return locationIcons[name] || '📍';
+        }
+        function renderMapLocations() {
+            const map = document.getElementById('map-content');
+            if (!map) return;
+            const shown = [...new Set(unlockedLocations)];
+            map.innerHTML = shown.map(name => {
+                const cls = 'map-location' + (highlightedLocation === name ? ' highlight' : '');
+                return `<span class="${cls}" onclick="enterLocation('${String(name).replace(/'/g, "\\'")}')">${getLocationIcon(name)} ${escapeHtml(name)}</span>`;
+            }).join('');
+        }
+
+        function generateLocalForumPost() {
+            const titles = ['贵族学院匿名树洞', '今天又拍到谁了', '婚约瓜还能吃多久', '人设崩了没', '里德线有新料吗'];
+            const authors = ['匿名贵族A', '路过的猹', '知情人士', '不想留名', '学院墙'];
+            const eatMelon = ['前排吃瓜，蹲后续', '这剧情我熟', '笑死，继续更', '已截图', '楼主细说'];
+            const yinyang = ['呵呵，你信？', '又是这套话术', '洗白现场', '懂的都懂', '表面功夫罢了'];
+            const doubt = ['来源可靠吗', '感觉像钓鱼', '等实锤', '别带节奏', '先观望'];
+            const pools = [eatMelon, yinyang, doubt];
+            const n = 5 + Math.floor(Math.random() * 6);
+            const comments = [];
+            for (let i = 0; i < n; i++) {
+                const pool = pools[i % 3];
+                comments.push(pool[Math.floor(Math.random() * pool.length)]);
+            }
+            return {
+                title: titles[Math.floor(Math.random() * titles.length)],
+                author: authors[Math.floor(Math.random() * authors.length)],
+                comments
+            };
+        }
+
+        function generateLocalNews() {
+            const items = [
+                { title: '社交场短讯', body: '学院周边流传新的合影传闻，当事人尚未回应。' },
+                { title: '晨报快评', body: '贵族圈风向微妙变化，舆论仍在发酵。' },
+                { title: '帝国花边', body: '匿名论坛热度攀升，相关部门保持沉默。' }
+            ];
+            return items[Math.floor(Math.random() * items.length)];
+        }
+
+        function maybeObserverMessage() {
+            if (taskCompleted || taskFailed) return;
+            const gap = 3 + Math.floor(Math.random() * 3);
+            if (gameState.round - lastObserverRound < gap) return;
+            lastObserverRound = gameState.round;
+            const lines = [
+                '你刚刚的表达，不属于这个世界。',
+                '她不会这么说话。',
+                '他们开始对你产生偏差判断。',
+                '你正在改变某些既定轨迹。',
+                '风险在累积，自己看清楚。',
+                '啊…这个好像是我操作失误…',
+                '你先别乱说话，我在修…',
+                '等等等等，这个舆论有点不对劲…',
+                '…你刚刚那句有点危险',
+                '再这样下去你可能回不去了',
+                '当前风险：' + gameState.risk + '，你别硬撑。'
+            ];
+            addSystemMessage(lines[Math.floor(Math.random() * lines.length)]);
+        }
+
+        // ================= 论坛更新（post 结构，新帖插入顶部）+ 未读提醒 =================
+        function updateForum(data) {
+            const container = document.getElementById('forum-content');
+            if (!data || (!data.title && !data.author && (!data.comments || data.comments.length === 0))) return;
+            const commentCount = 5 + Math.floor(Math.random() * 6);
+            let rawComments = data.comments || [];
+            // 强制生成 commentCount（5-10）条评论，避免 AI 固定只输出 5 条导致展示固定为 5
+            const comments = [];
+            for (let i = 0; i < commentCount; i++) {
+                comments.push(rawComments[i % rawComments.length]);
+            }
+            const count = 1 + comments.length;
+            forumUnreadCount += count;
+            gameState.forumHeat += 1;
+            forumHasBurst = true;
+            const badge = document.getElementById('forum-badge');
+            const iconText = document.getElementById('forum-icon-text');
+            if (badge) { badge.style.display = 'flex'; badge.textContent = forumUnreadCount; }
+            if (iconText) iconText.textContent = forumUnreadCount > 0 ? '🔴 匿名论坛（' + forumUnreadCount + '条新）' : '匿名论坛';
+            const placeholder = container.querySelector('.post');
+            if (placeholder && placeholder.querySelector('.comment')?.textContent?.includes('等待舆论更新')) {
+                placeholder.remove();
+            }
+            const post = document.createElement('div');
+            post.className = 'post';
+            let html = `<h3>${escapeHtml(data.title || '新帖子')}</h3><p class="author">楼主：${escapeHtml(data.author || '匿名')}</p>`;
+            comments.forEach((c, i) => { html += `<div class="comment">${i + 1}楼：${escapeHtml(c)}</div>`; });
+            post.innerHTML = html;
+            container.insertBefore(post, container.firstChild);
+        }
+        function clearForumUnread() {
+            forumUnreadCount = 0;
+            const badge = document.getElementById('forum-badge');
+            const iconText = document.getElementById('forum-icon-text');
+            if (badge) badge.style.display = 'none';
+            if (iconText) iconText.textContent = '匿名论坛';
+        }
+        function userForumSpeak() {
+            const input = document.getElementById('forum-user-input');
+            const counter = document.getElementById('forum-user-count');
+            const text = (input?.value || '').trim();
+            if (!text) return;
+            if (forumUserPostsThisNode >= 3) {
+                alert('本节点匿名发言已达上限（3次）');
+                return;
+            }
+            forumUserPostsThisNode += 1;
+            if (counter) counter.textContent = forumUserPostsThisNode + '/3';
+            const maybeExpose = Math.random() < 0.35 ? '（有人怀疑是你）' : '';
+            updateForum({
+                title: '匿名用户新帖',
+                author: '匿名用户',
+                comments: [text + maybeExpose]
+            });
+            if (input) input.value = '';
+        }
+
+        // ================= 报纸更新（news-card 折叠） =================
+        function updateNews(data) {
+            const container = document.getElementById('news-content');
+            if (!data) return;
+            const placeholder = container.querySelector('.news-card');
+            if (placeholder && !placeholder.querySelector('.news-body')?.textContent?.trim()) {
+                placeholder.remove();
+            }
+            const card = document.createElement('div');
+            card.className = 'news-card collapsed';
+            card.innerHTML = `<h2>${escapeHtml(data.title || '暂无大新闻')}</h2><p class="news-body">${escapeHtml(data.body || '')}</p>`;
+            card.querySelector('h2').onclick = () => card.classList.toggle('collapsed');
+            container.insertBefore(card, container.firstChild);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // ================= 窗口控制 =================
+        function openApp(id) {
+            document.querySelectorAll('.window').forEach(win => win.style.zIndex = 10);
+            document.getElementById(id).style.display = 'flex';
+            document.getElementById(id).style.zIndex = 20;
+            if (id === 'app-chat') {
+                renderContactList();
+                const notice = document.getElementById('contacts-app-top-notice');
+                if (notice) notice.style.display = 'none';
+            }
+        }
+        function closeApp(id) { document.getElementById(id).style.display = 'none'; }
+        function enterChat(nameOrId) {
+            const chatId = contactNameToId[nameOrId] || nameOrId;
+            currentChat = chatId;
+            currentChatTarget = chatIdToChannel[chatId] || '系统核心';
+            document.getElementById('contact-list').style.display = 'none';
+            document.getElementById('chat-detail').style.display = 'flex';
+            document.getElementById('chat-title').innerText = (contactById[chatId] || { name: chatId }).name;
+            const container = document.getElementById('chat-content-area');
+            if (container) container.innerHTML = '';
+            setChatInputDisabled(closedMainlineChats.has(chatId));
+            renderChatArea();
+            (chatData[currentChatTarget] || []).forEach(m => { m.read = true; });
+            renderContactList();
+        }
+        function backToContacts() {
+            document.getElementById('contact-list').style.display = 'block';
+            document.getElementById('chat-detail').style.display = 'none';
+            document.getElementById('chat-title').innerText = '通讯录';
+            renderContactList();
+        }
+        function renderContactList() {
+            const list = document.getElementById('contact-list');
+            if (!list) return;
+            const rows = contacts.map(c => {
+                // 💡核心屏蔽逻辑：不到第10阶段，绝对不显示群聊！
+                if (c.id === 'group' && storyStage < 10) return '';
+                
+                const hasUnread = (chatData[c.channel] || []).some(m => !m.read);
+                const dot = hasUnread ? '<span style="margin-left:8px;color:#f44336;font-weight:bold;animation:msgFadeIn 1s infinite;">● 新消息</span>' : '';
+                const isClosed = closedMainlineChats.has(c.id) ? '<span style="font-size:12px;color:#aaa;margin-left:5px;">(已结束)</span>' : '';
+                
+                // 匹配头像颜色和文字
+                let bg = '#333'; let avatarStr = c.name.slice(0,1);
+                if(c.id === 'reid') bg = '#ffb74d';
+                else if(c.id === 'myles') bg = '#5c6bc0';
+                else if(c.id === 'selin') bg = '#e91e63';
+                else if(c.id === 'group') { bg = '#8e44ad'; avatarStr = '🍷'; } // 群聊专属紫色头像
+                else if(c.id === 'system') { avatarStr = '🤖'; }
+
+                return `<div class="contact-item" onclick="enterChat('${c.id}')"><div class="avatar" style="background:${bg};">${avatarStr}</div><div style="flex:1;"><b>${c.name}</b>${isClosed}</div><div>${dot}</div></div>`;
+            }).join('');
+            list.innerHTML = `<div style="padding:8px 10px;border-bottom:1px solid #eee;background:#fff;"><button onclick="resetSave()" style="padding:6px 10px;border:none;background:#ff6b6b;color:#fff;border-radius:6px;cursor:pointer;">清除存档重置</button></div>` + rows;
+        }
+
+        // ================= 窗口拖动 =================
+        document.querySelectorAll('.window-header[data-drag]').forEach(header => {
+            header.addEventListener('mousedown', function(e) {
+                if (e.target.classList.contains('close-btn')) return;
+                const win = document.getElementById(this.dataset.drag);
+                let x = e.clientX - win.offsetLeft, y = e.clientY - win.offsetTop;
+                function move(e2) {
+                    win.style.left = (e2.clientX - x) + 'px';
+                    win.style.top = (e2.clientY - y) + 'px';
+                }
+                document.addEventListener('mousemove', move);
+                document.addEventListener('mouseup', () => document.removeEventListener('mousemove', move));
+            });
+        });
+
+        // ================= 状态栏动态时钟（仅 HH:MM，每分钟刷新） =================
+        function tickStatusBarClock() {
+            const el = document.getElementById('clock');
+            if (!el) return;
+            const d = new Date();
+            el.textContent = d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+        }
+        tickStatusBarClock();
+        setInterval(tickStatusBarClock, 60000);
+
+        // ================= 获取当前时间字符串 =================
+        function getTimeStr() {
+            const d = new Date();
+            return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+        }
+
+        // ================= 渲染当前聊天区域 =================
+        function renderChatArea() {
+            const container = document.getElementById('chat-content-area');
+            const channel = currentChatTarget || '系统核心';
+            const messages = chatData[channel] || [];
+            if (messages.length === 0 && channel === '系统核心') {
+                container.innerHTML = `<div class="msg-time">${getTimeStr()}</div>`;
+            } else if (messages.length === 0) {
+                const tips = { '里德': '表面对你正常，实际在观察你的变化。', '迈尔斯': '与你有婚约传闻，但对你保持距离。', '赛琳': '曾被你针对，现在对你保持警惕。' };
+                let tipFace = 'face-npc';
+                if (currentChat === 'reid') tipFace = 'face-reid';
+                else if (currentChat === 'myles') tipFace = 'face-myles';
+                else if (currentChat === 'selin') tipFace = 'face-selin';
+                else if (currentChat === 'group') tipFace = 'face-group';
+                else if (currentChat === 'system') tipFace = 'face-system';
+                container.innerHTML = `<div class="msg-time">${getTimeStr()}</div>
+                    <div class="chat-msg msg-left ${tipFace}"><div class="msg-avatar">${getAvatarChar(currentChat)}</div><div class="bubble">${tips[channel] || '发送消息开始对话。'}</div></div>`;
+            } else {
+                let html = '';
+                messages.forEach((msg, i) => {
+                    const showTime = i === 0 || (msg.ts && messages[i-1]?.ts && msg.ts - messages[i-1].ts > 60000);
+                    if (showTime) html += `<div class="msg-time">${msg.time || getTimeStr()}</div>`;
+                    const isUserSide = msg.role === 'user' || msg.side === 'right';
+                    let side = isUserSide ? 'right' : 'left';
+                    let avatar = isUserSide ? '我' : currentChatTarget.slice(0, 1);
+                    let avatarBg = side === 'left' ? '#555' : '#ff99bb';
+                    let bg = side === 'left' ? 'background:white;border:1px solid #ddd;' : 'background:#ff99bb;color:white;';
+                    let displayContent = msg.content || msg.text || '';
+
+                    // 💡 群聊专属：与 appendMessage 同逻辑（includes + 切冒号），保证重绘一致
+                    if (currentChat === 'group' && msg.role === 'npc') {
+                        if (displayContent.includes('里德')) {
+                            avatar = '里'; avatarBg = '#ffb74d';
+                        } else if (displayContent.includes('迈尔斯')) {
+                            avatar = '迈'; avatarBg = '#5c6bc0';
+                        } else if (displayContent.includes('赛琳')) {
+                            avatar = '赛'; avatarBg = '#e91e63';
+                        } else if (msg.senderId === 'reid') {
+                            avatar = '里'; avatarBg = '#ffb74d';
+                        } else if (msg.senderId === 'myles') {
+                            avatar = '迈'; avatarBg = '#5c6bc0';
+                        } else if (msg.senderId === 'selin') {
+                            avatar = '赛'; avatarBg = '#e91e63';
+                        } else {
+                            avatar = '🍷'; avatarBg = '#8e44ad';
+                        }
+                        displayContent = displayContent.replace(/^【?(里德|迈尔斯|赛琳)】?[：:\s]*/, '').trim();
+                        if (!displayContent) displayContent = "（沉默）";
+                    } else if (!isUserSide) {
+                        avatar = getAvatarChar(msg.speaker || msg.role || currentChat);
+                        avatarBg = side === 'left' ? '#5c6bc0' : '#ff99bb';
+                    }
+
+                    let faceCls = 'face-npc';
+                    if (isUserSide) faceCls = 'face-player';
+                    else if (msg.senderId === 'reid') faceCls = 'face-reid';
+                    else if (msg.senderId === 'myles') faceCls = 'face-myles';
+                    else if (msg.senderId === 'selin') faceCls = 'face-selin';
+                    else if (msg.senderId === 'system') faceCls = 'face-system';
+                    else if (currentChat === 'group' && msg.role === 'npc') faceCls = 'face-group';
+
+                    html += `<div class="chat-msg msg-${side} ${faceCls}"><div class="msg-avatar" style="background:${avatarBg}">${avatar}</div><div class="bubble" style="${bg}">${escapeHtml(displayContent)}</div></div>`;
+                });
+                container.innerHTML = html;
+            }
+            container.scrollTop = container.scrollHeight;
+        }
+        function getAvatarChar(speaker) {
+            const map = { reid: '里', myles: '迈', selin: '赛', system: '🤖', '里德': '里', '迈尔斯': '迈', '赛琳': '赛', '系统': '🤖' };
+            return map[speaker] || '?';
+        }
+        function toShortSpeaker(name) {
+            const map = { '男主里德': '里德', '男主迈尔斯': '迈尔斯', '女主赛琳': '赛琳' };
+            return map[name] || name;
+        }
+        function roleLabelToChatKey(roleLabel) {
+            if (!roleLabel) return currentChat;
+            if (roleLabel.includes('里德')) return 'reid';
+            if (roleLabel.includes('迈尔斯')) return 'myles';
+            if (roleLabel.includes('赛琳')) return 'selin';
+            if (roleLabel === '系统') return 'system';
+            return currentChat;
+        }
+        function splitDialogueIntoMessages(text) {
+            if (!text) return [];
+            const normalized = text.replace(/\r/g, '').trim();
+            if (!normalized) return [];
+            const lines = normalized.split('\n').map(s => s.trim()).filter(Boolean);
+            const out = [];
+            for (const line of lines) {
+                if (!line.includes('。')) {
+                    out.push(line);
+                    continue;
+                }
+                const parts = line.split('。');
+                for (let i = 0; i < parts.length; i++) {
+                    const p = parts[i].trim();
+                    if (!p) continue;
+                    out.push(i < parts.length - 1 ? (p + '。') : p);
+                }
+            }
+            return out.filter(Boolean);
+        }
+
+        // ================= 话题解锁展示 =================
+        function renderTopicBar() {
+            const el = document.getElementById('topic-unlock-bar');
+            if (!el) return;
+            if (unlockedTopics.length === 0) { el.innerHTML = ''; el.style.display = 'none'; return; }
+            el.style.display = 'block';
+            el.innerHTML = '【新话题已解锁】' + unlockedTopics.map(t => `<span class="topic-tag">${escapeHtml(t)}</span>`).join('');
+        }
+
+        // ================= 地图：点击地点触发剧情（等价 sendMessage） =================
+        function enterLocation(place) {
+            setCurrentLocation(place);
+            triggerLocationEvent(place);
+        }
+
+        // ================= 聊天：textarea 自动高度 + Enter/Shift+Enter =================
+        const chatInput = document.getElementById('chat-input');
+        chatInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+        chatInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+        });
+
+        // ================= 添加消息：role 决定左右（user=right, npc=left） =================
+        function appendMessage(content, role, isLoading, speaker, chatKey, senderId) {
+            const now = Date.now();
+            const side = role === 'user' ? 'right' : 'left';
+            const targetChatKey = chatKey || currentChat;
+            const channel = chatIdToChannel[targetChatKey] || currentChatTarget || '系统核心';
+            const finalSenderId = senderId || (role === 'user' ? 'player' : targetChatKey);
+            if (!finalSenderId) throw new Error('senderId is required');
+            let avatarChar = role === 'user' ? '我' : getAvatarChar(speaker || targetChatKey);
+            let avatarBg = null;
+            let displayContent = content;
+
+            if (currentChat === 'group' && role === 'npc') {
+                if (displayContent.includes('里德')) {
+                    avatarChar = '里'; avatarBg = '#ffb74d';
+                } else if (displayContent.includes('迈尔斯')) {
+                    avatarChar = '迈'; avatarBg = '#5c6bc0';
+                } else if (displayContent.includes('赛琳')) {
+                    avatarChar = '赛'; avatarBg = '#e91e63';
+                } else if (senderId === 'reid') {
+                    avatarChar = '里'; avatarBg = '#ffb74d';
+                } else if (senderId === 'myles') {
+                    avatarChar = '迈'; avatarBg = '#5c6bc0';
+                } else if (senderId === 'selin') {
+                    avatarChar = '赛'; avatarBg = '#e91e63';
+                } else {
+                    avatarChar = '🍷'; avatarBg = '#8e44ad';
+                }
+                displayContent = displayContent.replace(/^【?(里德|迈尔斯|赛琳)】?[：:\s]*/, '').trim();
+                if (!displayContent) displayContent = "（沉默）";
+            }
+
+            const storedContent = (currentChat === 'group' && role === 'npc') ? displayContent : content;
+            const msg = { senderId: finalSenderId, role, content: storedContent, speaker: speaker || targetChatKey, time: getTimeStr(), ts: now, read: targetChatKey === currentChat };
+            chatMap[targetChatKey] = chatMap[targetChatKey] || [];
+            chatData[channel] = chatData[channel] || [];
+            const last = chatData[channel].length > 0 ? chatData[channel][chatData[channel].length - 1] : null;
+            const showTime = !last || (now - (last.ts || now) > 60000);
+            if (!isLoading) {
+                chatMap[targetChatKey].push(msg);
+                chatData[channel].push(msg);
+            }
+            if (targetChatKey !== currentChat) return 'offscreen-' + Date.now();
+            const container = document.getElementById('chat-content-area');
+            if (showTime) {
+                const timeDiv = document.createElement('div');
+                timeDiv.className = 'msg-time';
+                timeDiv.textContent = getTimeStr();
+                container.appendChild(timeDiv);
+            }
+            let faceCls = 'face-npc';
+            if (role === 'user') faceCls = 'face-player';
+            else if (finalSenderId === 'reid') faceCls = 'face-reid';
+            else if (finalSenderId === 'myles') faceCls = 'face-myles';
+            else if (finalSenderId === 'selin') faceCls = 'face-selin';
+            else if (finalSenderId === 'system') faceCls = 'face-system';
+            else if (currentChat === 'group' && role === 'npc') faceCls = 'face-group';
+
+            const div = document.createElement('div');
+            div.className = `chat-msg msg-${side} ${faceCls}`;
+            const id = 'msg-' + Date.now();
+            div.id = id;
+            let bubbleHtml;
+            if (isLoading) {
+                bubbleHtml = '<div class="bubble loading"><span></span><span></span><span></span></div>';
+            } else {
+                bubbleHtml = `<div class="bubble">${escapeHtml(displayContent)}</div>`;
+            }
+            div.innerHTML = avatarBg
+                ? `<div class="msg-avatar" style="background:${avatarBg};">${avatarChar}</div>${bubbleHtml}`
+                : `<div class="msg-avatar">${avatarChar}</div>${bubbleHtml}`;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+            return id;
+        }
+
+        // ================= AI 对话核心 =================
+        async function sendMessage(userTextOrEmpty, arg2, arg3) {
+            let fromMap = false;
+            let targetForSend = currentChatTarget;
+            if (arg2 === true || arg2 === false) {
+                fromMap = !!arg2;
+            } else if (typeof arg2 === 'string') {
+                targetForSend = arg2;
+                fromMap = arg3 === true;
+            }
+
+            const inputField = document.getElementById('chat-input');
+            const userText = (typeof userTextOrEmpty === 'string' ? userTextOrEmpty : inputField.value || '').trim();
+            if (!userText) return;
+            if (stageInputLocked) return;
+            const targetAtSend = currentChatTarget;
+            const chatKeyAtSend = currentChat;
+
+            if (!fromMap) {
+                inputField.value = '';
+                inputField.style.height = 'auto';
+            }
+
+            if (taskCompleted || taskFailed) {
+                addSystemMessage(taskCompleted ? '本局任务已胜利结束。' : '本局任务已失败结束。');
+                return;
+            }
+
+            gameState.round += 1;
+            stageRound += 1;
+            turnsLeftInStage -= 1;
+            refreshTaskUI();
+            emitStageMandatoryEvents();
+
+            if (gameState.round % 3 === 0) {
+                addSystemMessage('⚠️ 你被注意到了');
+            }
+
+            appendMessage(userText, 'user', false, chatKeyAtSend, chatKeyAtSend);
+            currentNodeInteractionCount += 1;
+            const loadingIndicator = document.getElementById('chat-loading-indicator');
+            if (loadingIndicator) loadingIndicator.classList.add('show');
+            dialogueRoundCount++;
+            let extraDirectorNote = "";
+            if (mainTask.id === "node_4") {
+                extraDirectorNote = "【导演强制指令】：里德现在必须极其主动！如果玩家同意出行，请在台词里顺其自然地提到去花园或小树林。但是【绝对禁止】使用括号描写动作！只能用纯粹的、无动作描写的口语台词来表达他的兴奋！";
+            } else if (mainTask.id === "node_7") {
+                extraDirectorNote = "【导演强制指令】：里德现在处于极度吃醋状态，台词必须极其有压迫感，强行要求玩家给个解释！同样【绝对禁止】动作描写！";
+            }
+            const stage10PromptNote = mainTask.id === "node_10" ? `\n${STAGE_10_GROUP_PROMPT}` : "";
+            const dynamicPrompt = `【当前剧情阶段】${storyStage}\n【当前剧情节点】${mainTask.id}:${mainTask.desc}\n${extraDirectorNote}${stage10PromptNote}\n【防复读指令：AI 必须根据玩家的最新回复自然推进对话，绝对禁止重复你上一轮说过的台词！角色的话语必须有递进感。论坛的评论也必须每次寻找新的吃瓜角度，绝不可重复！】`;
+            const userMsg = `当前聊天对象：${targetForSend}\n${dynamicPrompt}\n【用户行为】${userText}`;
+            const historyKey = toHistoryKey(targetForSend || chatKeyAtSend);
+            if (!chatHistory[historyKey]) chatHistory[historyKey] = [];
+            if (chatHistory[historyKey].length === 0) {
+                chatHistory[historyKey].push({ role: "system", content: SYSTEM_PROMPT });
+            }
+            chatHistory[historyKey].push({ role: "user", content: userMsg });
+
+            try {
+                const node10SysExtra = mainTask.id === 'node_10'
+                    ? [{ role: 'system', content: getNode10JsonSystemInstructionAppend() }]
+                    : [];
+                const requestMessages = [
+                    ...chatHistory[historyKey],
+                    ...node10SysExtra,
+                    { role: "system", content: "【强制系统覆盖】：请根据玩家刚才的回答，自然地推进剧情。绝不允许重复你上一句台词！如果你觉得质问已有初步结果，请改变态度或提出新问题，绝不要变成复读机！" }
+                ];
+                const response = await fetch('https://api.deepseek.com/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${API_KEY}` },
+                    body: JSON.stringify({
+                        model: "deepseek-chat",
+                        messages: requestMessages,
+                        temperature: 0.6,
+                        presence_penalty: 0.6,
+                        frequency_penalty: 0.8
+                    })
+                });
+                const data = await response.json();
+                if (data.error) throw new Error(data.error.message);
+                if (targetAtSend !== currentChatTarget) {
+                    if (loadingIndicator) loadingIndicator.classList.remove('show');
+                    return;
+                }
+
+                const aiReply = data.choices[0].message.content;
+                chatHistory[historyKey].push({ role: "assistant", content: aiReply });
+
+                const parsed = parseAIResponse(aiReply);
+
+                if (parsed.systemTip) {
+                    addSystemMessage(parsed.systemTip.replace(/^⚠️?\s*【系统提示】\s*/i, '').trim() || parsed.systemTip);
+                    showEventTip(parsed.systemTip);
+                    const statusEl = document.getElementById('system-status-text');
+                    if (statusEl) statusEl.textContent = parsed.systemTip.replace(/^⚠️?/, '').trim();
+                    const topicMatch = parsed.systemTip.match(/【新话题已解锁[：:]\s*([^】\[]+)】/);
+                    if (topicMatch && !unlockedTopics.includes(topicMatch[1].trim())) {
+                        unlockedTopics.push(topicMatch[1].trim());
+                        renderTopicBar();
+                    }
+                }
+
+                let forumData = parsed.forum && (parsed.forum.title || parsed.forum.author || (parsed.forum.comments && parsed.forum.comments.length))
+                    ? parsed.forum : null;
+                if (forumData) {
+                    updateForum(forumData);
+                    currentNodeWorldFeedbackDone = true;
+                    alert('💬 匿名论坛有新讨论');
+                } else if (Math.random() < 0.5) {
+                    updateForum(generateLocalForumPost());
+                    currentNodeWorldFeedbackDone = true;
+                    alert('💬 匿名论坛有新讨论');
+                }
+                let newsData = parsed.newspaper && (parsed.newspaper.title || parsed.newspaper.body) ? parsed.newspaper : null;
+                if (newsData) {
+                    updateNews(newsData);
+                    currentNodeWorldFeedbackDone = true;
+                    alert('📰 帝国晨报更新');
+                } else if (Math.random() < 0.3) {
+                    updateNews(generateLocalNews());
+                    currentNodeWorldFeedbackDone = true;
+                    alert('📰 帝国晨报更新');
+                }
+
+                if (Object.keys(parsed.valueChanges).length) applyValueChanges(parsed.valueChanges);
+                else refreshTaskUI();
+
+                if (parsed.currentTask && parsed.currentTask.trim()) {
+                    const descText = parsed.currentTask.trim();
+                    if (!descText.includes('第一阶段任务') && !descText.includes('新任务')) {
+                        mainTask.desc = descText;
+                        refreshTaskUI();
+                    }
+                }
+                if (sideTasks.length < 3 && parsed.currentTask && /支线|可选|额外/.test(parsed.currentTask)) {
+                    sideTasks.push({ id: 'side_' + Date.now(), desc: parsed.currentTask.trim(), done: false });
+                }
+
+                checkTaskOutcome();
+                maybeObserverMessage();
+
+                const replyChatKey = roleLabelToChatKey(parsed.currentRole);
+                let dialogue = '';
+                if (loadingIndicator) loadingIndicator.classList.remove('show');
+
+                let replyText = extractChatReplyBlock(aiReply, parsed);
+                if (!replyText) {
+                    replyText = (parsed.dialogue || '').trim()
+                        .replace(/^\s*【聊天回复】\s*/i, '')
+                        .replace(/^\s*【对话内容】\s*/i, '')
+                        .trim();
+                }
+                if (!replyText) {
+                    const d = (parsed.dialogue || '').trim();
+                    const chunks = splitDialogueIntoMessages(d);
+                    replyText = chunks.length ? chunks.join('\n') : '';
+                }
+                replyText = replyText.split('\n').map(l => l.trim()).filter(l => l && !/^【[^】]+】/.test(l)).join('\n').trim();
+                if (!replyText) replyText = '（三人陷入了沉默...）';
+                replyText = replyText.replace(/["\u201c\u201d]/g, '').replace(/^["\u201c\u201d]+|["\u201c\u201d]+$/g, '').trim() || replyText;
+                dialogue = replyText;
+
+                if (targetAtSend === currentChatTarget) {
+                    if (mainTask.id === 'node_10') {
+                        if (!tryAppendNode10ChatRepliesFromJson(replyText, chatKeyAtSend)) {
+                            addSystemMessage('系统：角色正在思考...');
+                        }
+                    } else {
+                        const lines = replyText.split('\n');
+                        lines.forEach(line => {
+                            let cleanLine = line.trim().replace(/[\(（][^\)）]+[\)）]/g, '').trim();
+                            if (!cleanLine) return;
+                            let sp = (contactById[replyChatKey] && contactById[replyChatKey].name) || replyChatKey;
+                            let sid = replyChatKey;
+                            if (/^里德[：:]/.test(cleanLine)) { sp = '里德'; sid = 'reid'; }
+                            else if (/^迈尔斯[：:]/.test(cleanLine)) { sp = '迈尔斯'; sid = 'myles'; }
+                            else if (/^赛琳[：:]/.test(cleanLine)) { sp = '赛琳'; sid = 'selin'; }
+                            appendMessage(cleanLine, 'npc', false, sp, chatKeyAtSend, sid);
+                        });
+                    }
+                }
+                // 禁止 AI 自动触发地点跳转弹窗
+                // （地点只跟随主线硬编码改变，不使用 AI 抽取与弹窗）
+                if (gameState.risk >= 60 || consecutiveAbnormalCount >= 2) {
+                    addSystemMessage('检测到高危异常表达', null, 'severe');
+                }
+                // 主线严格顺序，不允许跳阶段
+            } catch (error) {
+                console.error(error);
+                if (loadingIndicator) loadingIndicator.classList.remove('show');
+                addSystemMessage('引擎连接失败：' + error.message);
+            }
+            document.getElementById('chat-content-area').scrollTop = document.getElementById('chat-content-area').scrollHeight;
+        }
+
+        // ================= 开场：按钮进入电影化序幕 =================
+        const bootStartBtn = document.getElementById('boot-start-btn');
+        if (bootStartBtn) bootStartBtn.addEventListener('click', () => startCinematicOpening());
+
+        function randomGlitchChunk(len) {
+            const chars = ['#', '￥', '%', '@', '&', '*'];
+            let out = '';
+            for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+            return out;
+        }
+        function glitchSentenceOnce(baseText) {
+            const segments = 1 + Math.floor(Math.random() * 2);
+            let text = baseText;
+            for (let i = 0; i < segments; i++) {
+                if (text.length < 3) break;
+                const idx = Math.floor(Math.random() * Math.max(1, text.length - 1));
+                const g = randomGlitchChunk(2 + Math.floor(Math.random() * 2));
+                text = text.slice(0, idx) + g + text.slice(idx);
+            }
+            return text;
+        }
+        function wait(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+        async function typeLineWithGlitch(target, text) {
+            for (let i = 0; i < text.length; i++) {
+                target.textContent += text[i];
+                if (Math.random() < 0.12) {
+                    const normal = target.textContent;
+                    target.textContent = glitchSentenceOnce(normal);
+                    await wait(120 + Math.floor(Math.random() * 150)); // <=300ms
+                    target.textContent = normal;
+                }
+                await wait(35 + Math.floor(Math.random() * 28));
+            }
+            target.textContent += '\n';
+        }
+
+        async function startCinematicOpening() {
+            const bootEl = document.getElementById('boot-screen');
+            if (bootEl) bootEl.style.display = 'none';
+
+            const overlay = document.getElementById('anomaly-overlay');
+            const textEl = document.getElementById('anomaly-text');
+            const btn = document.getElementById('anomaly-continue-btn');
+            if (!overlay || !textEl || !btn) {
+                startAnomalyIntro();
+                return;
+            }
+            overlay.classList.add('cinematic-prelude');
+            overlay.style.display = 'flex';
+            textEl.className = 'anomaly-text prelude-text';
+            textEl.textContent = '';
+            btn.disabled = true;
+            btn.style.visibility = 'hidden';
+
+            async function showPreludeLine(line) {
+                textEl.textContent = line;
+                textEl.style.opacity = '';
+                textEl.classList.remove('prelude-line-visible');
+                void textEl.offsetWidth;
+                textEl.classList.add('prelude-line-visible');
+                await wait(2000);
+                await wait(3000);
+                textEl.style.transition = 'opacity 1.5s ease-in-out';
+                textEl.style.opacity = '0';
+                await wait(1500);
+                textEl.classList.remove('prelude-line-visible');
+                textEl.style.transition = '';
+                textEl.style.opacity = '';
+            }
+
+            await showPreludeLine('恶役千金的结局，似乎早已注定……');
+            await showPreludeLine('直到那道「光」强行撕裂了剧本。');
+
+            document.body.classList.add('jump-cut-flash-run');
+            await wait(200);
+            document.body.classList.remove('jump-cut-flash-run');
+            document.body.style.filter = '';
+            document.body.style.transform = '';
+
+            overlay.classList.remove('cinematic-prelude');
+            textEl.className = 'anomaly-text';
+            textEl.textContent = '';
+            btn.style.visibility = '';
+
+            startAnomalyIntro();
+        }
+
+        async function startAnomalyIntro() {
+            const overlay = document.getElementById('anomaly-overlay');
+            const textEl = document.getElementById('anomaly-text');
+            const btn = document.getElementById('anomaly-continue-btn');
+            if (!overlay || !textEl || !btn) return;
+            overlay.style.display = 'flex';
+            textEl.textContent = '';
+            btn.disabled = true;
+
+            const lines = [
+                '【系统连接中…】',
+                '#%￥……&……%￥#@！',
+                '【身份识别错误】',
+                '正在强制绑定——',
+                '……',
+                '绑定成功。',
+                '……',
+                '当前任务：',
+                '在10轮内——',
+                '降低风险值至20以下',
+                '并使任意目标好感≥20',
+                '……',
+                '⚠️ 请勿暴露异常',
+                '……等一下，这不是原本的绑定对象',
+                '我是不是……接错人了？',
+                '……',
+                '算了，你先别死，我想办法修',
+                '⚠️【系统私下提示】',
+                '……你刚刚的反应，不像她',
+                '注意一点，我不一定每次都能帮你修'
+            ];
+            for (const line of lines) {
+                await typeLineWithGlitch(textEl, line);
+                await wait(90);
+            }
+            btn.disabled = false;
+            btn.textContent = '……继续';
+        }
+        function finishAnomalyIntro() {
+            // 💡 记录玩家已经看过开场动画了
+            localStorage.setItem('hasSeenAnomalyIntro', 'true');
+            const overlay = document.getElementById('anomaly-overlay');
+            if (overlay) overlay.style.display = 'none';
+            openApp('app-tasks');
+            addSystemMessage('绑定完成。第一阶段任务已加载。');
+            pushStageInitialNpcMessage();
+            setTimeout(() => {
+                addSystemMessageToChat("对不起🧎‍♀️我拉错人了…");
+                const notice = document.getElementById('contacts-app-top-notice');
+                if (notice) {
+                    notice.textContent = '系统：对不起🧎‍♀️我拉错人了…';
+                    notice.style.display = 'block';
+                }
+                renderContactList();
+            }, 500);
+        }
+
+        // ================= 初始化 =================
+        loadGame();
+        updateStatusBars();
+        renderTopicBar();
+        refreshTaskUI();
+        renderMapLocations();
+        renderContactList();
+        window.addEventListener('load', function() {
+            setTimeout(() => addSystemMessage("但是你别慌，我会负责的！"), 2000);
+            setTimeout(() => addSystemMessage("我只是一个小小系统 没有办法一下子带你回去…"), 3500);
+            setTimeout(() => addSystemMessage("但是你只要好好完成任务！"), 5000);
+            setTimeout(() => addSystemMessage("我可以把你送回去 或者给你一个大富大贵的爽文人生！"), 6500);
+        });
+    </script>
+</body>
+</html>
